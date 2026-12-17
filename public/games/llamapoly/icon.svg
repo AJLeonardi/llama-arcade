@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#1d4d33"/>
+  <!-- the board: a ring of coloured streets -->
+  <rect x="46" y="46" width="420" height="420" rx="18" fill="#e8f5df"/>
+  <g>
+    <rect x="46" y="46" width="105" height="56" fill="#e63946"/><rect x="151" y="46" width="105" height="56" fill="#ffd23f"/>
+    <rect x="256" y="46" width="105" height="56" fill="#2fae5a"/><rect x="361" y="46" width="105" height="56" fill="#6a4bc4"/>
+    <rect x="46" y="410" width="105" height="56" fill="#7fd3f7"/><rect x="151" y="410" width="105" height="56" fill="#8a5a3b"/>
+    <rect x="256" y="410" width="105" height="56" fill="#ef6fb6"/><rect x="361" y="410" width="105" height="56" fill="#f7941d"/>
+  </g>
+  <rect x="102" y="102" width="308" height="308" fill="#bfe3a8"/>
+  <!-- llama -->
+  <path d="M200 380 L200 250 Q200 225 222 222 L222 170 Q222 140 250 138 L282 138 Q300 140 300 160 Q300 178 282 180 L262 180 L262 260 L320 260 Q340 262 340 285 L340 380 L318 380 L318 320 L262 320 L262 380 Z" fill="#fff" stroke="#1d4d33" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M232 140 L228 106 L246 136 Z M258 138 L262 104 L272 138 Z" fill="#fff" stroke="#1d4d33" stroke-width="6" stroke-linejoin="round"/>
+  <circle cx="262" cy="156" r="7" fill="#1d4d33"/>
+  <!-- top hat -->
+  <rect x="226" y="88" width="56" height="40" rx="4" fill="#222"/><rect x="214" y="124" width="80" height="12" rx="5" fill="#222"/>
+  <rect x="226" y="112" width="56" height="9" fill="#e63946"/>
+  <!-- a hotel and a house -->
+  <rect x="128" y="300" width="56" height="80" rx="4" fill="#ff3b3b" stroke="#900" stroke-width="5"/>
+  <rect x="360" y="330" width="34" height="50" rx="3" fill="#3fd36b" stroke="#0a4" stroke-width="5"/>
+</svg>
