@@ -16,7 +16,7 @@ one deploy (GitHub Pages).
   `games/wolf-lodge/CLAUDE.md`, `games/baseball-3d/CLAUDE.md`, `games/llama-life/CLAUDE.md`,
   `games/planet-smash/CLAUDE.md`,
   `games/llama-soccer-3d/CLAUDE.md`, `games/i-need-money/CLAUDE.md`, `games/speed-run-pm/CLAUDE.md`,
-  `games/age-future/CLAUDE.md`, `games/llamapoly/CLAUDE.md`). When working on one game, read only that game's folder (plus `shared/` if it
+  `games/age-future/CLAUDE.md`, `games/llamapoly/CLAUDE.md`, `games/skydive-evo/CLAUDE.md`). When working on one game, read only that game's folder (plus `shared/` if it
   uses something from there).
 
 ## Commands
