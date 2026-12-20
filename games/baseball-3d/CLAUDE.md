@@ -6,7 +6,7 @@ in `README.md`. Run commands from the repo root; this game's tests: `npx vitest 
 ## Code map
 
 - `src/sim/` is plain numbers, **no three.js or DOM**, so it runs in the Node tests.
-  - `field.ts`: the parks (`PARKS`: hs, college, pro, backyard). Home plate at the origin, +z to centre
+  - `field.ts`: the parks (`PARKS`: hs, college, pro, backyard, derby = Mega Stadium, 130/165 m). Home plate at the origin, +z to centre
     field, first base on **-x**. Spray angle: 0 = centre, + = right field; `dirOf(a)` = (-sin a, cos a).
     `fenceDist`, `basePos(i)`, `fielderHome(pos)`.
   - `pitch.ts`: `PITCHES` (speed factor, late break, arc), `makePitch(park, type, fastball, aim)`,
@@ -20,6 +20,9 @@ in `README.md`. Run commands from the repo root; this game's tests: `npx vitest 
     innings. `pitch(kind)` and `inPlay(ballInPlay)` return a `PlayOutcome` with runner `moves`.
   - `teams.ts`: `TEAMS` (made up), `lineup()` (seeded; Leonardo Benjamin bats 3rd), `CAREER` stages and
     `afterGame()` (season = win `need` of the games, playoff = win every game, retry on a loss).
+  - `derby.ts`: the Home Run Derby: `Derby` (2-minute clock, home runs, longest), `DERBY_MAX_EV` (60, so a
+    great swing clears 165 m), `DERBY_PITCH`, `derbySpot` (where each batting-practice pitch crosses),
+    `carry` (how far a home run would have gone with no stands in the way), `BATS` (wood, mars, saturn).
   - `ai.ts`: `aiPitch` (type + spot, misses by control), `aiSwing` (same `swingResult` as you, with
     guessing errors that grow on edges and breaking balls).
 - `src/view/`:
@@ -32,6 +35,7 @@ in `README.md`. Run commands from the repo root; this game's tests: `npx vitest 
     bases, mound, fence + foul walls + backstop (one loop), stands (crowd texture strips), per-kind extras
     (bleachers/trees, Boston brick and city, Providence two decks + light towers, backyard house/swing
     set), and a canvas scoreboard (`scoreboard()`).
+  - `bats.ts`: `themeBat(person.bat, theme)` (Mars texture, Saturn bands + rings) and `TRAIL_COLOR`.
   - `textures.ts`: canvas textures (mowed grass, dirt, brick, wood, chain-link, crowd, signs).
 - `src/ui/`: `ui.ts` (menus, team cards, TV scorebug, pitch speed, batter lower-third, SWING / pitch
   type / PITCH buttons), `sfx.ts` (own AudioContext: bat crack, mitt, crowd loop, organ "charge"),
@@ -40,9 +44,12 @@ in `README.md`. Run commands from the repo root; this game's tests: `npx vitest 
   9 fielders + batter and 3 runners each), the pitch flow `aim → ring (you pitch) → windup → flight →
   inplay → after → (switch)`, cameras (batting: above the catcher; pitching: behind the pitcher; in play:
   follows the ball), ball trail, menus, saving (`gameStorage('baseball-3d')`, key `save`:
-  `{ career, myTeam, oppTeam }`). `window.__ball` has `tick(n, render)` to step the game by hand (the
+  `{ career, myTeam, oppTeam, bat, derbyBest, derbyLong }`). The Derby is a match with `mode: 'derby'` and
+  `M.derby` set: no fielders but the pitcher and catcher, Leonardo always up, `derbyThrow` picks the pitch
+  during `aim` so the marker can show it, `hitBall` just flies the ball (`fly`), `derbyOutcome` stands in
+  for the `Game`'s results, `endDerby` saves the record. `window.__ball` has `tick(n, render)` to step the game by hand (the
   browser pane throttles frames when hidden), plus `action()`, `oval`, `pitch`, `phase`.
-  `?play=career|backyard|franchise` starts a game straight away.
+  `?play=career|backyard|franchise|derby` starts a game straight away.
 
 ## Tuning notes
 

@@ -101,6 +101,16 @@ export class UI {
       </div>`;
   }
 
+  /** The Home Run Derby's scorebug: the clock, home runs so far, and the record. */
+  setDerby(clock: string, hrs: number, best: number, hurry: boolean) {
+    this.bug.innerHTML = `
+      <div class="derby">
+        <div class="clock${hurry ? ' hurry' : ''}">⏱ ${clock}</div>
+        <div class="hr"><b>${hrs}</b> HR</div>
+        <div class="best">🏆 ${best}</div>
+      </div>`;
+  }
+
   showPitch(mph: number, type: PitchType) {
     this.pitchInfo.innerHTML = `<b>${Math.round(mph)}</b> MPH <span>${PITCHES[type].name.toUpperCase()}</span>`;
     this.pitchInfo.classList.remove('hidden');
@@ -123,6 +133,14 @@ export class UI {
     void this.bigText.offsetWidth;
     clearTimeout(this.bigTimer);
     this.bigTimer = window.setTimeout(() => this.bigText.classList.add('hidden'), ms);
+  }
+
+  /** Take away the big word and the toast straight away (before a menu). */
+  clearPops() {
+    clearTimeout(this.bigTimer);
+    clearTimeout(this.toastTimer);
+    this.bigText.classList.add('hidden');
+    this.toastEl.classList.add('hidden');
   }
 
   toast(text: string, ms = 2200) {

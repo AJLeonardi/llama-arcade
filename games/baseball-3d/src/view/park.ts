@@ -2,7 +2,8 @@
 // bases, the mound, the outfield wall, foul poles, stands full of people, and a scoreboard. Each kind of park
 // looks different: high school (chain-link and bleachers), college in Boston (brick, a tall green wall, the
 // city behind), the Finals stadium in Providence (a big two-deck bowl at night, light towers), the backyard
-// (a wooden fence, the house, trees).
+// (a wooden fence, the house, trees), and the Home Run Derby's Mega Stadium (the Providence bowl, only
+// bigger: three decks, taller lights, a giant scoreboard).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { basePos, dirOf, FAIR, fenceDist, type Park } from '../sim/field';
@@ -112,7 +113,7 @@ function rayCircle(a: number, cz: number, r: number): V2 {
 export interface ParkView {
   group: THREE.Group;
   /** Redraw the scoreboard. */
-  scoreboard: (lines: { away: string; home: string; line: [number[], number[]]; score: [number, number]; inning: number; top: boolean; msg: string }) => void;
+  scoreboard: (lines: { away: string; home: string; line: [number[], number[]]; score: [number, number]; inning: number; top: boolean; msg: string; big?: string }) => void;
   /** Light towers on (night games). */
   night: boolean;
 }
@@ -122,6 +123,9 @@ export function buildPark(park: Park, homeColor: string, homeName: string): Park
   const B = new Batch();
   const m = park.base / 27.43;
   const yard = park.kind === 'backyard';
+  const derby = park.kind === 'derby';
+  /** The big night bowls: Providence and the Derby. */
+  const bowl = park.kind === 'pro' || derby;
 
   // ---- materials
   const grassMap = grassTexture(yard ? '#5aa040' : '#4f9a3a', yard ? '#4c9036' : '#3f8530');
@@ -130,7 +134,7 @@ export function buildPark(park: Park, homeColor: string, homeName: string): Park
   const track = new THREE.MeshStandardMaterial({ map: dirtTexture('#8f6a4a'), roughness: 1 });
   const chalk = new THREE.MeshStandardMaterial({ color: '#f4f4f0', roughness: 0.8 });
   const white = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.5 });
-  const pad = new THREE.MeshStandardMaterial({ color: park.kind === 'college' ? '#1f5a37' : park.kind === 'pro' ? '#1b2a4a' : '#2a6b3a', roughness: 0.8 });
+  const pad = new THREE.MeshStandardMaterial({ color: park.kind === 'college' ? '#1f5a37' : park.kind === 'pro' ? '#1b2a4a' : derby ? '#3b1f7a' : '#2a6b3a', roughness: 0.8 });
   const yellow = new THREE.MeshStandardMaterial({ color: '#f2d22e', roughness: 0.5, emissive: park.night ? '#665500' : '#000' });
   const concrete = new THREE.MeshStandardMaterial({ color: '#9aa0a6', roughness: 0.9 });
   const darkSteel = new THREE.MeshStandardMaterial({ color: '#3a3f46', roughness: 0.6, metalness: 0.4 });
@@ -218,7 +222,7 @@ export function buildPark(park: Park, homeColor: string, homeName: string): Park
   B.add(white, plate);
 
   // ---- the wall: outfield fence from pole to pole, foul walls, backstop behind home
-  const rb = yard ? 7 : park.kind === 'hs' ? 14 : park.kind === 'college' ? 16 : 18;
+  const rb = yard ? 7 : park.kind === 'hs' ? 14 : park.kind === 'college' ? 16 : derby ? 22 : 18;
   const fence: V2[] = [];
   for (let i = 0; i <= 48; i++) {
     const a = -FAIR + (2 * FAIR * i) / 48;
@@ -279,19 +283,19 @@ export function buildPark(park: Park, homeColor: string, homeName: string): Park
     B.add(net, wallStrip(fence, fenceTop, fenceTop + 1.8, 1.2, 1.2));
     // Trees beyond the outfield.
     trees(B, park.fenceCenter + 14, 36, 9);
-  } else if (park.kind === 'college' || park.kind === 'pro') {
-    const deep = park.kind === 'pro' ? 34 : 22;
-    const rise = park.kind === 'pro' ? 17 : 10;
+  } else if (park.kind === 'college' || bowl) {
+    const deep = derby ? 40 : park.kind === 'pro' ? 34 : 22;
+    const rise = derby ? 20 : park.kind === 'pro' ? 17 : 10;
     // Lower bowl along the foul walls (and in the pro park, behind the outfield wall too).
     B.add(crowd, stands(foulLoop, -1, foulH + 0.3, deep, rise));
     B.add(concrete, wallStrip(foulLoop.map(([x, z]) => [x, z]), foulH, foulH + 0.3));
-    if (park.kind === 'pro') {
+    if (bowl) {
       // The bleachers past the outfield wall, and an upper deck all round the infield.
       const back = fence.map(([x, z]) => {
         const l = Math.hypot(x, z);
         return [(x / l) * (l + 3), (z / l) * (l + 3)] as V2;
       });
-      B.add(crowd, stands(back.slice().reverse(), 1, fenceTop + 1, 22, 12));
+      B.add(crowd, stands(back.slice().reverse(), 1, fenceTop + 1, derby ? 34 : 22, derby ? 18 : 12));
       B.add(concrete, wallStrip(back, 0, fenceTop + 1));
       const upper = foulLoop.map(([x, z]) => {
         const l = Math.hypot(x, z) || 1;
@@ -299,16 +303,26 @@ export function buildPark(park: Park, homeColor: string, homeName: string): Park
       });
       B.add(crowd, stands(upper, -1, rise + 6, 20, 13));
       B.add(concrete, wallStrip(upper, rise + 1, rise + 6, 3, 3));
+      if (derby) {
+        // A third deck, way up high.
+        const top = foulLoop.map(([x, z]) => {
+          const l = Math.hypot(x, z) || 1;
+          return [(x / l) * (l + deep + 30), (z / l) * (l + deep + 30)] as V2;
+        });
+        B.add(crowd, stands(top, -1, rise + 26, 22, 15));
+        B.add(concrete, wallStrip(top, rise + 20, rise + 26, 3, 3));
+      }
       // Light towers.
       const lampMat = new THREE.MeshStandardMaterial({ color: '#fffbe8', emissive: '#fff6d0', emissiveIntensity: 2.2 });
-      for (const a of [-1.15, -0.45, 0.45, 1.15]) {
-        const d = a > 0.6 || a < -0.6 ? park.fenceLine + 25 : park.fenceCenter + 26;
+      const towerH = derby ? 62 : 42;
+      for (const a of derby ? [-1.25, -0.75, -0.25, 0.25, 0.75, 1.25] : [-1.15, -0.45, 0.45, 1.15]) {
+        const d = a > 0.6 || a < -0.6 ? park.fenceLine + (derby ? 34 : 25) : park.fenceCenter + (derby ? 38 : 26);
         const p = dirOf(a).map((v) => v * d);
-        B.box(darkSteel, 0.8, 42, 0.8, p[0], 21, p[1]);
-        B.box(darkSteel, 9, 5, 0.6, p[0], 44, p[1], -a);
+        B.box(darkSteel, 0.8, towerH, 0.8, p[0], towerH / 2, p[1]);
+        B.box(darkSteel, 9, 5, 0.6, p[0], towerH + 2, p[1], -a);
         const panel = new THREE.BoxGeometry(8.4, 4.4, 0.2);
         panel.rotateY(-a);
-        panel.translate(p[0] - dirOf(a)[0] * 0.4, 44, p[1] - dirOf(a)[1] * 0.4);
+        panel.translate(p[0] - dirOf(a)[0] * 0.4, towerH + 2, p[1] - dirOf(a)[1] * 0.4);
         B.add(lampMat, panel);
       }
     } else {
@@ -326,7 +340,7 @@ export function buildPark(park: Park, homeColor: string, homeName: string): Park
       B.add(net, wallStrip(fence.slice(0, 18), fenceTop, fenceTop + 6, 1.2, 1.2)); // a tall net over the big wall
     }
     // Wall signs.
-    const signs = park.kind === 'pro' ? ['⚡ LIGHTNING', 'PROVIDENCE', '7× FINALISTS', 'LLAMA COLA'] : ['STRIKERS', 'BOSTON', 'GO STRIKERS!', 'LLAMA COLA'];
+    const signs = derby ? ['HOME RUN DERBY', 'MEGA STADIUM', '💥 GO DEEP!', 'LLAMA COLA'] : park.kind === 'pro' ? ['⚡ LIGHTNING', 'PROVIDENCE', '7× FINALISTS', 'LLAMA COLA'] : ['STRIKERS', 'BOSTON', 'GO STRIKERS!', 'LLAMA COLA'];
     for (let i = 0; i < 6; i++) {
       const a = -0.6 + i * 0.24;
       const d = fenceDist(park, a) - 0.06;
@@ -376,10 +390,10 @@ export function buildPark(park: Park, homeColor: string, homeName: string): Park
   sbCanvas.height = 256;
   const sbTex = new THREE.CanvasTexture(sbCanvas);
   sbTex.colorSpace = THREE.SRGBColorSpace;
-  const sbW = yard ? 4 : park.kind === 'hs' ? 9 : 18, sbH = sbW / 2;
-  const sbD = park.fenceCenter + (yard ? 2.5 : park.kind === 'pro' ? 30 : 8);
+  const sbW = yard ? 4 : park.kind === 'hs' ? 9 : derby ? 34 : 18, sbH = sbW / 2;
+  const sbD = park.fenceCenter + (yard ? 2.5 : derby ? 42 : park.kind === 'pro' ? 30 : 8);
   const board = new THREE.Mesh(new THREE.PlaneGeometry(sbW, sbH), new THREE.MeshBasicMaterial({ map: sbTex, toneMapped: false }));
-  const sbY = yard ? 2.6 : park.kind === 'pro' ? 36 : park.kind === 'college' ? 14 : 6;
+  const sbY = yard ? 2.6 : derby ? 52 : park.kind === 'pro' ? 36 : park.kind === 'college' ? 14 : 6;
   board.position.set(-sbD * 0.25, sbY, sbD);
   board.rotation.y = Math.PI - Math.atan2(sbD * 0.25, sbD);
   group.add(board);
@@ -401,6 +415,17 @@ export function buildPark(park: Park, homeColor: string, homeName: string): Park
     g.font = '900 24px Arial Black, Arial, sans-serif';
     g.textAlign = 'center';
     g.fillText(yard ? 'BACKYARD BASEBALL' : homeName.toUpperCase(), 256, 27);
+    if (s.big !== undefined) {
+      // The Derby: one big number in the middle (home runs and the clock).
+      g.fillStyle = '#ffd21f';
+      g.font = '900 92px Arial Black, Arial, sans-serif';
+      g.fillText(s.big, 256, 150);
+      g.fillStyle = '#7dffb0';
+      g.font = 'bold 26px Arial, sans-serif';
+      g.fillText(s.msg.slice(0, 32), 256, 228);
+      sbTex.needsUpdate = true;
+      return;
+    }
     g.font = 'bold 26px Courier New, monospace';
     g.textAlign = 'left';
     const n = Math.max(3, s.line[0].length, s.line[1].length);

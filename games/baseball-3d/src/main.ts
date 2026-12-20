@@ -1,6 +1,6 @@
 // Llama Baseball 3D. Play as Leonardo Benjamin: the high school season, the high school playoffs, college
 // with the Boston Strikers, then the Finals against the Providence Lightning (7 Finals!). Or pick any team
-// (Franchise), or play in the backyard. Looks and plays like MLB The Show 26: the catcher's-eye batting view
+// (Franchise), play in the backyard, or hit in the Home Run Derby (two minutes, the biggest stadium ever). Looks and plays like MLB The Show 26: the catcher's-eye batting view
 // with a big hitting oval ("Big Zone"), pitch types and a timing ring for pitching, a TV scorebug.
 // The rules are plain numbers in sim/ (tested in Node); this file is the camera, the people and the flow
 // of each pitch: aim → (ring) → windup → flight → in play → result.
@@ -11,11 +11,13 @@ import { gameStorage } from '../../../shared/storage';
 import { goToArcade } from '../../../shared/home';
 import { Confetti } from '../../../shared/confetti';
 import { aiPitch, aiSwing } from './sim/ai';
-import { basePos, fielderHome, POSITIONS, type Park } from './sim/field';
+import { BATS, carry, Derby, DERBY_MAX_EV, DERBY_PITCH, derbySpot, type BatTheme } from './sim/derby';
+import { basePos, fielderHome, PARKS, POSITIONS, type Park } from './sim/field';
 import { Game, type PlayOutcome } from './sim/game';
-import { pathAt, play, relayFor, runTimes, swingResult, SWING_DELAY, THROW, TIMING, RUN_SPEED, type BallInPlay, type Contact, type Relay } from './sim/hit';
+import { fly, pathAt, play, relayFor, runTimes, swingResult, SWING_DELAY, THROW, TIMING, RUN_SPEED, type BallInPlay, type Contact, type Relay } from './sim/hit';
 import { inZone, makePitch, MPH, pitchPos, zoneFor, type Pitch, type PitchType } from './sim/pitch';
 import { afterGame, CAREER, lineup, NEW_CAREER, parkOf, team, TEAMS, type CareerSave, type Player, type Team } from './sim/teams';
+import { themeBat, TRAIL_COLOR } from './view/bats';
 import { buildPark, type ParkView } from './view/park';
 import { Person, RELEASE_S, type Look } from './view/person';
 import { setCrowd, sfx, unlock } from './ui/sfx';
@@ -25,13 +27,16 @@ void BUILD;
 
 // ---------------------------------------------------------------- saving
 
-interface Save { career: CareerSave; myTeam: string; oppTeam: string }
+interface Save { career: CareerSave; myTeam: string; oppTeam: string; bat: BatTheme; derbyBest: number; derbyLong: number }
 const store = gameStorage('baseball-3d');
 const loaded = store.load<Partial<Save>>('save') ?? {};
 const save: Save = {
   career: { ...NEW_CAREER, ...(loaded.career ?? {}) },
   myTeam: TEAMS.some((t) => t.id === loaded.myTeam) ? loaded.myTeam! : 'pinevalley',
   oppTeam: TEAMS.some((t) => t.id === loaded.oppTeam) ? loaded.oppTeam! : 'lightning',
+  bat: BATS.some((b) => b.id === loaded.bat) ? loaded.bat! : 'wood',
+  derbyBest: loaded.derbyBest ?? 0,
+  derbyLong: loaded.derbyLong ?? 0,
 };
 if (save.career.stage >= CAREER.length) save.career = { ...NEW_CAREER };
 const persist = () => store.save('save', save);
@@ -111,7 +116,8 @@ ballMesh.visible = false;
 scene.add(ballMesh);
 // A short fading trail behind a hit ball, so you can follow it into the sky.
 const TRAIL = 14;
-const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff7d6', transparent: true, opacity: 0.55 }), TRAIL);
+const trailMat = new THREE.MeshBasicMaterial({ color: TRAIL_COLOR.wood, transparent: true, opacity: 0.55 });
+const trail = new THREE.InstancedMesh(new THREE.SphereGeometry(0.06, 8, 6), trailMat, TRAIL);
 trail.frustumCulled = false;
 trail.visible = false;
 scene.add(trail);
@@ -151,7 +157,18 @@ overlay.add(pci);
 const target = new THREE.Mesh(new THREE.RingGeometry(0.05, 0.075, 32), ovMat('#ffd21f'));
 const timingRing = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 48), ovMat('#ffffff', 0.9));
 overlay.add(target, timingRing);
+// Home Run Derby: a glowing marker where the next pitch will cross the plate.
+const marker = new THREE.Group();
+{
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(0.11, 32), ovMat('#38e1ff', 0.35));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.075, 0.095, 32), ovMat('#38e1ff', 0.95));
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), ovMat('#ffffff', 0.95));
+  marker.add(glow, ring, dot);
+  marker.visible = false;
+}
+overlay.add(marker);
 overlay.traverse((o) => (o.renderOrder = 10));
+marker.traverse((o) => (o.renderOrder = 9)); // under the hitting circle
 
 function drawZone(z: { lo: number; hi: number; half: number }) {
   zoneBox.clear();
@@ -181,7 +198,9 @@ interface Match {
   /** Which side you are: 0 bats first (visitors), 1 bats second (home). */
   user: 0 | 1;
   game: Game;
-  mode: 'career' | 'franchise' | 'backyard';
+  mode: 'career' | 'franchise' | 'backyard' | 'derby';
+  /** Only in the Home Run Derby. */
+  derby: Derby | null;
   /** Fielders (by POSITIONS) and the batter + 3 runners, for each team. */
   fielders: [Person[], Person[]];
   hitters: [Person[], Person[]];
@@ -223,7 +242,8 @@ function startMatch(o: { user: Team; opp: Team; userHome: boolean; mode: Match['
   const teams: [Team, Team] = o.userHome ? [o.opp, o.user] : [o.user, o.opp];
   const userSide: 0 | 1 = o.userHome ? 1 : 0;
   const home = teams[1];
-  const pv = buildPark(o.park, home.colors[0], `${home.city} ${home.name}`);
+  const isDerby = o.mode === 'derby';
+  const pv = buildPark(o.park, isDerby ? '#3b1f7a' : home.colors[0], isDerby ? 'Home Run Derby' : `${home.city} ${home.name}`);
   world.add(pv.group);
   setLighting(o.park.night);
   const scale = o.park.kind === 'backyard' ? 1.0 : 1.25;
@@ -251,9 +271,9 @@ function startMatch(o: { user: Team; opp: Team; userHome: boolean; mode: Match['
   }
   const zone = zoneFor(o.park);
   drawZone(zone);
-  const maxEv = { hs: 40, college: 42, pro: 44, backyard: 27 }[o.park.kind];
+  const maxEv = { hs: 40, college: 42, pro: 44, backyard: 27, derby: DERBY_MAX_EV }[o.park.kind];
   M = {
-    park: o.park, pv, teams, lineups, user: userSide, game: new Game(3), mode: o.mode, fielders, hitters,
+    park: o.park, pv, teams, lineups, user: userSide, game: new Game(3), mode: o.mode, derby: isDerby ? new Derby() : null, fielders, hitters,
     stats: [lineups[0].map(() => ({ h: 0, ab: 0 })), lineups[1].map(() => ({ h: 0, ab: 0 }))],
     scale, maxEv, oval: o.park.kind === 'backyard' ? { rx: 0.3, ry: 0.26 } : { rx: 0.25, ry: 0.21 }, zone, pitcher,
   };
@@ -261,13 +281,19 @@ function startMatch(o: { user: Team; opp: Team; userHome: boolean; mode: Match['
   oval.y = (zone.lo + zone.hi) / 2;
   aim.x = 0;
   aim.y = oval.y;
+  // The bat theme (the Derby only; everyone else swings wood).
+  const theme: BatTheme = isDerby ? save.bat : 'wood';
+  for (const h of hitters[userSide]) themeBat(h.bat, theme);
+  trailMat.color.set(TRAIL_COLOR[theme]);
+  // In the Derby, Leonardo (3rd in the lineup) is the only batter.
+  if (isDerby) M.game.batter[userSide] = 2;
   ui.closeMenu();
   ui.showHud(true);
   setCrowd(o.park.kind === 'backyard' ? 0.15 : o.park.kind === 'hs' ? 0.4 : 1);
   sfx.charge();
   updateBug();
-  scoreboardMsg(`${teams[0].name} at ${teams[1].name}`);
-  ui.big('PLAY BALL!', 'wow', 1500);
+  scoreboardMsg(isDerby ? 'Hit it out!' : `${teams[0].name} at ${teams[1].name}`);
+  ui.big(isDerby ? 'HOME RUN DERBY!' : 'PLAY BALL!', 'wow', 1500);
   newBatter();
   setPhase('aim');
   appMode = 'game';
@@ -311,7 +337,7 @@ function setPhase(p: Phase) {
     ui.setMode(userBatting() ? 'bat' : 'pitch');
     ui.setThrowLabel('PITCH', false);
     ui.setPitchType(pitchType);
-    ui.hint.textContent = 'Drag to move the circle over the ball · tap SWING when it gets there';
+    ui.hint.textContent = M.derby ? 'Put the circle on the blue spot · tap SWING when the ball gets there' : 'Drag to move the circle over the ball · tap SWING when it gets there';
   }
   if (p === 'inplay' || p === 'after' || p === 'switch') ui.setMode('watch');
   if (p === 'windup') {
@@ -327,7 +353,7 @@ function placeForPitch() {
   for (const k of [0, 1] as const) {
     const fielding = g.fielding === k;
     M.fielders[k].forEach((p, i) => {
-      p.root.visible = fielding;
+      p.root.visible = fielding && (!M!.derby || i < 2); // the Derby: just the pitcher and the catcher
       const [x, z] = fielderHome(M!.park, POSITIONS[i]);
       p.root.position.set(x, POSITIONS[i] === 'P' ? 0.25 * (M!.park.base / 27.43) : 0, z);
       p.root.rotation.y = Math.atan2(-x, -z);
@@ -373,13 +399,18 @@ function newBatter() {
 function updateBug() {
   if (!M) return;
   const g = M.game;
+  if (M.derby) {
+    // A home run still in the air isn't on the board until it's out.
+    const hrs = M.derby.hrs - (phase === 'inplay' && bip?.result === 'hr' ? 1 : 0);
+    return ui.setDerby(M.derby.clock(), hrs, Math.max(save.derbyBest, hrs), M.derby.timeLeft <= 10);
+  }
   ui.setBug({ away: M.teams[0], home: M.teams[1], score: g.score, inning: g.inning, top: g.top, balls: g.balls, strikes: g.strikes, outs: g.outs, bases: g.bases });
 }
 
 function scoreboardMsg(msg: string) {
   if (!M) return;
   const g = M.game;
-  M.pv.scoreboard({ away: M.teams[0].abbr, home: M.teams[1].abbr, line: g.line, score: g.score, inning: g.inning, top: g.top, msg });
+  M.pv.scoreboard({ away: M.teams[0].abbr, home: M.teams[1].abbr, line: g.line, score: g.score, inning: g.inning, top: g.top, msg, big: M.derby ? `${M.derby.hrs} HR` : undefined });
 }
 
 // ---------------------------------------------------------------- input
@@ -481,6 +512,14 @@ function aiThrow() {
   setPhase('windup');
 }
 
+/** Home Run Derby: an easy fastball that ends right on the marker's spot. */
+function derbyThrow() {
+  if (!M) return;
+  const spot = derbySpot(Math.random, M.zone);
+  const p0 = makePitch(M.park, 'fast', DERBY_PITCH, spot);
+  pitch = makePitch(M.park, 'fast', DERBY_PITCH, [spot[0] * 2 - p0.end[0], spot[1] * 2 - p0.end[1]]);
+}
+
 // ---------------------------------------------------------------- the flow
 
 function step(dt: number) {
@@ -492,9 +531,20 @@ function step(dt: number) {
   const ky = (keys.ArrowUp || keys.KeyW ? 1 : 0) - (keys.ArrowDown || keys.KeyS ? 1 : 0);
   if (kx || ky) moveAim(kx * 0.9 * dt, ky * 0.9 * dt);
 
+  const d = M.derby;
+  if (d) {
+    const shown = d.clock();
+    d.tick(dt);
+    if (d.clock() !== shown) updateBug();
+    // Time's up between pitches: the round is over (a pitch already on its way still counts).
+    if (d.over && phase === 'aim') return endDerby();
+  }
   switch (phase) {
     case 'aim':
-      if (userBatting() && pt > 1.3) aiThrow();
+      if (d) {
+        if (!pitch) derbyThrow();
+        if (pt > 1.1) setPhase('windup');
+      } else if (userBatting() && pt > 1.3) aiThrow();
       break;
     case 'ring':
       if (pt >= RING_TIME) {
@@ -573,6 +623,7 @@ function flight() {
     const was = missed;
     missed = null;
     sfx.mitt();
+    if (M.derby) return finishPitch(derbyOutcome(was === 'swing' ? 'Swing and a miss' : 'No swing', 'plain'));
     const strike = was === 'swing' || inZone(M.zone, p.end[0], p.end[1]);
     if (strike && g.strikes === 2) countAB(false); // strike three (a walk isn't an at-bat)
     finishPitch(was === 'swing' ? g.pitch('strike', true) : g.pitch(strike ? 'strike' : 'ball'));
@@ -592,9 +643,17 @@ function countAB(hit: boolean) {
 function hitBall(c: Contact) {
   if (!M) return;
   const g = M.game;
-  const fieldSkill = M.teams[g.fielding].fielding;
-  bip = play(M.park, c, fieldSkill);
   sfx.crack(c.quality);
+  if (M.derby) {
+    // Nobody in the field: the ball just flies. Only home runs count.
+    const f = fly(M.park, c);
+    bip = { flight: f, fielding: null, result: f.kind === 'hr' ? 'hr' : f.kind === 'foul' ? 'foul' : 'out', quick: false };
+    if (bip.result === 'hr') {
+      const ft = M.derby.homer(carry(c, M.park));
+      outcome = derbyOutcome(`HOME RUN! ${ft} feet!`, 'big');
+    } else outcome = derbyOutcome(bip.result === 'foul' ? 'Foul ball' : 'Not out of the park', 'bad');
+  } else {
+  bip = play(M.park, c, M.teams[g.fielding].fielding);
   if (bip.result === 'foul') {
     outcome = g.pitch('foul');
   } else {
@@ -603,6 +662,7 @@ function hitBall(c: Contact) {
     st.ab++;
     if (bip.result !== 'out') st.h++;
     outcome = g.inPlay(bip);
+  }
   }
   relay = relayFor(M.park, bip);
   fieldAnim.fill('ready');
@@ -618,6 +678,11 @@ function hitBall(c: Contact) {
 let playLen = 3;
 function playLength(b: BallInPlay) {
   if (!M) return 3;
+  if (M.derby) {
+    // Watch a home run all the way out of this huge park; anything else, just a moment.
+    const flown = (b.flight.path.length - 1) / 30;
+    return b.result === 'hr' ? Math.min(9, flown + 0.6) : Math.min(3.2, flown + 0.3);
+  }
   if (b.result === 'foul') return 1.8;
   if (b.result === 'hr') return 5;
   const run = runTimes(M.park);
@@ -743,6 +808,11 @@ const fieldAnim: FieldAnim[] = POSITIONS.map(() => 'ready');
 const isInfielderPos = (p: string) => p !== 'LF' && p !== 'CF' && p !== 'RF';
 let battingSide: 0 | 1 = 0;
 
+/** A Derby pitch's result, in the shape showOutcome wants (no runners, no outs). */
+function derbyOutcome(text: string, mood: PlayOutcome['mood']): PlayOutcome {
+  return { text, mood, moves: [], runs: 0, outs: 0, next: mood === 'big', sideRetired: false };
+}
+
 function finishPitch(o: PlayOutcome) {
   outcome = o;
   showOutcome(o);
@@ -764,13 +834,17 @@ function showOutcome(o: PlayOutcome) {
   ui.hidePitch();
   updateBug();
   scoreboardMsg(o.text);
-  afterWait = o.mood === 'big' ? 2.6 : o.next ? 1.7 : 0.9;
+  afterWait = M.derby ? (o.mood === 'big' ? 1.6 : 0.7) : o.mood === 'big' ? 2.6 : o.next ? 1.7 : 0.9;
   setPhase('after');
 }
 
 function afterPlay() {
   if (!M || !outcome) return;
   const g = M.game;
+  if (M.derby) {
+    if (M.derby.over) return endDerby();
+    return setPhase('aim');
+  }
   if (g.over) return endMatch();
   if (outcome.sideRetired) {
     const userUp = g.batting === M.user;
@@ -817,6 +891,31 @@ function endMatch() {
   appMode = 'title';
 }
 let replay = () => title();
+
+function endDerby() {
+  if (!M?.derby) return;
+  const d = M.derby;
+  const record = d.hrs > save.derbyBest;
+  const longRecord = d.longest > save.derbyLong;
+  save.derbyBest = Math.max(save.derbyBest, d.hrs);
+  save.derbyLong = Math.max(save.derbyLong, d.longest);
+  persist();
+  ui.showHud(false);
+  ui.clearPops();
+  setCrowd(0.3);
+  if (d.hrs > 0) {
+    sfx.cheer(true);
+    sfx.fireworks();
+    confetti.burst(new THREE.Vector3(0, 4, 8));
+  }
+  const lines = [`💥 ${d.hrs} home run${d.hrs === 1 ? '' : 's'}`];
+  if (d.longest) lines.push(`Longest: ${d.longest} feet`);
+  if (record && d.hrs > 0) lines.push('🏆 NEW RECORD!');
+  else lines.push(`Your record: ${save.derbyBest} home runs`);
+  if (longRecord && d.longest > 0) lines.push('🚀 Your longest home run ever!');
+  ui.menu({ title: "⏱ TIME'S UP!", lines, buttons: [{ label: '🔁 Go again', big: true, act: playDerby }, { label: '🏏 Change the bat', act: derbyScreen }, { label: 'Menu', act: title }], cls: 'menu' });
+  appMode = 'title';
+}
 
 // ---------------------------------------------------------------- drawing each frame
 
@@ -891,6 +990,10 @@ function draw(dt: number) {
   target.visible = pitching;
   target.position.set(aim.x, aim.y, 0);
   target.rotation.y = 0;
+  marker.visible = !!M.derby && !!pitch && (phase === 'aim' || phase === 'windup' || phase === 'flight');
+  if (pitch) marker.position.set(pitch.end[0], pitch.end[1], 0);
+  marker.rotation.y = Math.PI;
+  marker.scale.setScalar(1 + Math.sin(clock * 8) * 0.12);
   timingRing.visible = phase === 'ring';
   timingRing.position.copy(target.position);
   timingRing.scale.setScalar(Math.max(0.01, ringRadius(pt)));
@@ -903,7 +1006,7 @@ function draw(dt: number) {
   const want = new THREE.Vector3(), look = new THREE.Vector3();
   if (phase === 'inplay' || (phase === 'after' && bip && outcome?.next && bip.result !== 'foul')) {
     const b = ballMesh.position;
-    want.set(b.x * 0.3, 7 + b.y * 0.35 + Math.hypot(b.x, b.z) * 0.05, -12 + b.z * 0.35);
+    want.set(b.x * 0.3, 7 + b.y * 0.35 + Math.hypot(b.x, b.z) * 0.05, -12 + b.z * (M.derby ? 0.5 : 0.35));
     look.set(b.x, b.y * 0.6, b.z);
     const f = 1 - Math.exp(-dt * 3);
     camPos.lerp(want, f);
@@ -956,7 +1059,7 @@ function title() {
   ui.showHud(false);
   ui.setMode('watch');
   overlay.visible = true;
-  zoneBox.visible = pci.visible = target.visible = timingRing.visible = false;
+  zoneBox.visible = pci.visible = target.visible = timingRing.visible = marker.visible = false;
   ballMesh.visible = false;
   setCrowd(0.3);
   const c = save.career;
@@ -969,6 +1072,7 @@ function title() {
       { label: '⭐ Road to the Finals', sub: c.champion ? '🏆 Champion! Play it again' : `Leonardo Benjamin · ${st.title}`, act: careerScreen, color: '#c8102e' },
       { label: '🏟️ Pick Your Franchise', sub: 'Choose any team and play one game', act: franchiseScreen, color: '#14284b' },
       { label: '🏡 Backyard Baseball', sub: 'A quick game in the backyard', act: backyard, color: '#2e7d32' },
+      { label: '💥 Home Run Derby', sub: save.derbyBest ? `Your record: ${save.derbyBest} home runs` : 'The biggest stadium ever · 2 minutes', act: derbyScreen, color: '#5b2bb5' },
       { label: '🏠 Arcade', act: goToArcade },
     ],
   });
@@ -1042,6 +1146,36 @@ function backyard() {
   go();
 }
 
+function derbyScreen() {
+  M = null;
+  appMode = 'title';
+  const b = BATS.find((x) => x.id === save.bat)!;
+  ui.menu({
+    title: '💥 Home Run Derby',
+    lines: [
+      'Mega Stadium: the biggest stadium in the world. 2 minutes. Only home runs count!',
+      'The blue spot shows where the pitch is going. Put your circle on it and swing.',
+      save.derbyBest ? `🏆 Your record: ${save.derbyBest} home runs · longest ${save.derbyLong} feet` : '',
+      `Your bat: ${b.emoji} ${b.name}`,
+    ].filter(Boolean),
+    buttons: [
+      { label: '⚾ Start!', big: true, act: playDerby },
+      ...BATS.map((x) => ({ label: `${x.emoji} ${x.name}${x.id === save.bat ? ' ✓' : ''}`, sub: x.blurb, color: x.id === save.bat ? '#5b2bb5' : undefined, act: () => {
+        save.bat = x.id;
+        persist();
+        sfx.tap();
+        derbyScreen();
+      } })),
+    ],
+    back: title,
+  });
+}
+
+function playDerby() {
+  replay = playDerby;
+  startMatch({ user: team('pinevalley'), opp: team('pinevalley'), userHome: false, mode: 'derby', withLeo: true, park: PARKS.derby });
+}
+
 function pause() {
   if (appMode !== 'game') return;
   appMode = 'paused';
@@ -1073,11 +1207,12 @@ function frame(now: number) {
 }
 
 title();
-// ?play=career|backyard|franchise jumps straight into a game (for testing).
+// ?play=career|backyard|franchise|derby jumps straight into a game (for testing).
 {
   const q = new URLSearchParams(location.search).get('play');
   if (q === 'career') playCareer();
   else if (q === 'backyard') backyard();
+  else if (q === 'derby') playDerby();
   else if (q === 'franchise') startMatch({ user: team(save.myTeam), opp: team(save.oppTeam), userHome: true, mode: 'franchise', withLeo: true, park: parkOf(team(save.myTeam).park) });
 }
 requestAnimationFrame(frame);

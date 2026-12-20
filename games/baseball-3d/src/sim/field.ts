@@ -2,7 +2,7 @@
 // home, first base is on the right, which is -x (third base is +x). A "spray" angle is measured from the
 // line to centre field, + toward right field (first-base side), so the direction is (-sin a, cos a).
 
-export type ParkKind = 'hs' | 'college' | 'pro' | 'backyard';
+export type ParkKind = 'hs' | 'college' | 'pro' | 'backyard' | 'derby';
 
 export interface Park {
   kind: ParkKind;
@@ -22,6 +22,8 @@ export const PARKS: Record<string, Park> = {
   hs: { kind: 'hs', name: 'Pine Valley Field', base: 27.43, mound: 18.44, fenceLine: 80, fenceCenter: 100, fenceH: 2.4, night: false },
   college: { kind: 'college', name: 'Strikers Park, Boston', base: 27.43, mound: 18.44, fenceLine: 88, fenceCenter: 112, fenceH: 3.6, night: false },
   pro: { kind: 'pro', name: 'Lightning Stadium, Providence', base: 27.43, mound: 18.44, fenceLine: 96, fenceCenter: 120, fenceH: 3.0, night: true },
+  // The Home Run Derby park: the biggest stadium ever (the deepest real centre field is about 128 m).
+  derby: { kind: 'derby', name: 'Mega Stadium', base: 27.43, mound: 18.44, fenceLine: 130, fenceCenter: 165, fenceH: 3.0, night: true },
   backyard: { kind: 'backyard', name: 'The Backyard', base: 15, mound: 11, fenceLine: 32, fenceCenter: 40, fenceH: 1.8, night: false },
 };
 
