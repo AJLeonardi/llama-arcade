@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d2a63"/>
+      <stop offset="1" stop-color="#58a6e8"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <g fill="#fff"><circle cx="70" cy="60" r="5"/><circle cx="440" cy="90" r="4"/><circle cx="380" cy="40" r="3"/><circle cx="130" cy="130" r="3"/></g>
+  <!-- parachute -->
+  <path d="M86 230 Q256 40 426 230 Z" fill="#ff4d6d"/>
+  <path d="M154 230 Q256 70 358 230 Z" fill="#ffd43b"/>
+  <path d="M215 230 Q256 100 297 230 Z" fill="#4dabf7"/>
+  <g stroke="#fff" stroke-width="5"><line x1="90" y1="230" x2="242" y2="340"/><line x1="422" y1="230" x2="270" y2="340"/><line x1="215" y1="230" x2="250" y2="335"/><line x1="297" y1="230" x2="262" y2="335"/></g>
+  <!-- blocky skydiver -->
+  <rect x="226" y="320" width="60" height="58" fill="#f1c27d"/>
+  <rect x="222" y="314" width="68" height="22" fill="#fff"/>
+  <rect x="232" y="340" width="48" height="12" fill="#4dd0ff"/>
+  <rect x="220" y="378" width="72" height="62" fill="#ff7b1c"/>
+  <rect x="186" y="360" width="34" height="56" fill="#1d6fb8"/>
+  <rect x="292" y="360" width="34" height="56" fill="#1d6fb8"/>
+  <rect x="226" y="440" width="26" height="50" fill="#1d6fb8"/>
+  <rect x="260" y="440" width="26" height="50" fill="#1d6fb8"/>
+  <text x="256" y="508" font-size="0">.</text>
+  <text x="496" y="480" font-size="80" text-anchor="end" font-weight="900" fill="#ffd43b" stroke="#7a4a00" stroke-width="4" font-family="Arial Rounded MT Bold, Arial, sans-serif">EVO</text>
+</svg>

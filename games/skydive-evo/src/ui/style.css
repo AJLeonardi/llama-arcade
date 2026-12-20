@@ -1,0 +1,134 @@
+/* Skydiving Simulator Evo. The joystick looks like the other blocky games'. */
+html, body {
+  margin: 0; height: 100%; background: #1d6fb8; overflow: hidden; touch-action: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  font-family: 'Avenir Next Rounded', 'Arial Rounded MT Bold', 'Avenir Next', system-ui, sans-serif;
+  color: #fff;
+}
+canvas#game { display: block; width: 100vw; height: 100vh; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hidden { display: none !important; }
+
+/* ---- HUD ---- */
+.hud { position: fixed; inset: 0; pointer-events: none; }
+.hud > button, .hud .time, .hud .stunts { pointer-events: auto; }
+.pill {
+  position: absolute; padding: 7px 14px; border-radius: 999px; background: rgba(10, 30, 60, 0.55);
+  font-size: 20px; font-weight: 800; white-space: nowrap;
+}
+.alt { left: max(14px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); font-size: 26px; }
+.speed { left: max(14px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 52px); font-size: 17px; }
+.coins { left: 50%; transform: translateX(-110%); top: max(12px, env(safe-area-inset-top)); }
+.score { left: 50%; transform: translateX(10%); top: max(12px, env(safe-area-inset-top)); }
+.arrow { left: 50%; transform: translateX(-50%); top: calc(max(12px, env(safe-area-inset-top)) + 52px); }
+.arrow-head { display: inline-block; color: #ffd43b; transition: transform 0.1s; }
+.hint {
+  position: absolute; left: 0; right: 0; top: 34%; text-align: center; font-size: 26px; font-weight: 900;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+}
+.toasts {
+  position: absolute; left: 0; right: 0; top: 18%; display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.toast {
+  padding: 8px 18px; border-radius: 14px; background: rgba(10, 30, 60, 0.7); font-size: 22px; font-weight: 900;
+  animation: pop 2.6s ease forwards;
+}
+.toast.gold { background: rgba(240, 160, 0, 0.85); }
+.toast.big { font-size: 30px; background: rgba(224, 49, 49, 0.85); }
+@keyframes pop {
+  0% { transform: scale(0.5); opacity: 0; }
+  10% { transform: scale(1.1); opacity: 1; }
+  20% { transform: scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-20px); }
+}
+.pause-btn {
+  position: absolute; top: max(10px, env(safe-area-inset-top)); right: max(14px, env(safe-area-inset-right));
+  width: 58px; height: 58px; border-radius: 16px; background: rgba(10, 30, 60, 0.55); font-size: 28px;
+}
+.action-btn {
+  position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(24px, env(safe-area-inset-bottom));
+  width: 140px; height: 140px; border-radius: 50%; background: rgba(255, 123, 28, 0.75);
+  border: 5px solid rgba(255, 255, 255, 0.9); font-size: 28px; font-weight: 900;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35); animation: throb 1s ease-in-out infinite;
+}
+.action-btn.pull { background: rgba(224, 49, 49, 0.8); font-size: 24px; }
+.action-btn:active { transform: scale(0.95); }
+@keyframes throb { 50% { box-shadow: 0 0 0 12px rgba(255, 255, 255, 0.25); } }
+.time {
+  position: absolute; left: max(14px, env(safe-area-inset-left)); top: calc(max(12px, env(safe-area-inset-top)) + 96px);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.time-btn {
+  min-width: 96px; padding: 10px 14px; border-radius: 14px; background: rgba(10, 30, 60, 0.55);
+  font-size: 20px; font-weight: 900; text-align: left;
+}
+.time-btn.on { background: #ffd43b; color: #333; }
+.stunts {
+  position: absolute; right: calc(max(24px, env(safe-area-inset-right)) + 156px); bottom: max(24px, env(safe-area-inset-bottom));
+  display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; gap: 8px; max-width: 46vw;
+}
+.stunt-btn {
+  width: 92px; height: 92px; border-radius: 20px; background: rgba(29, 111, 184, 0.75);
+  border: 3px solid rgba(255, 255, 255, 0.85); display: flex; flex-direction: column; align-items: center; justify-content: center;
+  line-height: 1.05;
+}
+.stunt-btn .em { font-size: 34px; }
+.stunt-btn .nm { font-size: 12px; font-weight: 800; }
+.stunt-btn.busy { opacity: 0.4; }
+.stunt-btn.doing { background: #ffd43b; color: #333; }
+.build { position: fixed; right: 8px; bottom: 4px; font-size: 11px; opacity: 0.5; pointer-events: none; }
+
+/* The joystick from shared/controls.ts. */
+.stick-base {
+  position: fixed; left: -60px; top: -60px; width: 120px; height: 120px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2); border: 3px solid rgba(255, 255, 255, 0.6); display: none; pointer-events: none;
+}
+.stick-base.on { display: block; }
+.stick-knob {
+  position: absolute; left: 30px; top: 30px; width: 60px; height: 60px; border-radius: 50%; background: rgba(255, 255, 255, 0.85);
+}
+
+/* ---- menus ---- */
+.screen {
+  position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; background: rgba(10, 30, 70, 0.35); text-align: center; padding: 20px; box-sizing: border-box;
+}
+.logo { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; margin-bottom: 4px; }
+.logo span {
+  font-size: clamp(34px, 6.5vw, 76px); font-weight: 900; padding: 2px 14px 6px; border-radius: 14px;
+  box-shadow: inset 0 -8px 0 rgba(0, 0, 0, 0.18), 0 6px 0 rgba(0, 0, 0, 0.2); text-shadow: 0 3px 0 rgba(0, 0, 0, 0.25);
+}
+.logo .a { background: #ff7b1c; }
+.logo .b { background: #1d6fb8; }
+.logo .c { background: #e03131; transform: rotate(-4deg); }
+.stars-total, .next-up, .sub { font-size: 20px; font-weight: 800; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.5); }
+.next-up { font-size: 17px; opacity: 0.9; }
+.big-btn {
+  min-width: 340px; padding: 18px 30px; border-radius: 22px; font-size: 32px; font-weight: 900;
+  box-shadow: inset 0 -7px 0 rgba(0, 0, 0, 0.2), 0 6px 0 rgba(0, 0, 0, 0.2);
+}
+.big-btn.plane { background: #ff7b1c; }
+.big-btn.balloon { background: #e64980; }
+.big-btn:active, .small-btn:active { transform: translateY(3px); }
+.row { display: flex; gap: 12px; }
+.small-btn {
+  padding: 12px 24px; border-radius: 16px; background: rgba(10, 30, 60, 0.6); font-size: 22px; font-weight: 800;
+}
+.update-btn { padding: 12px 22px; border-radius: 16px; background: #ffd43b; color: #333; font-size: 20px; font-weight: 900; }
+.panel-title { font-size: 44px; font-weight: 900; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+.results { background: rgba(10, 30, 70, 0.55); }
+.result-list { background: rgba(10, 30, 60, 0.6); border-radius: 18px; padding: 12px 22px; min-width: 380px; }
+.result-row { display: flex; justify-content: space-between; gap: 30px; font-size: 21px; font-weight: 800; padding: 3px 0; }
+.result-row .pts { color: #ffd43b; }
+.result-row.total { border-top: 2px solid rgba(255, 255, 255, 0.4); margin-top: 6px; padding-top: 8px; font-size: 26px; }
+.unlocked {
+  font-size: 28px; font-weight: 900; padding: 10px 22px; border-radius: 16px; background: #2f9e44;
+  animation: pop 2.6s ease forwards; animation-iteration-count: 1; animation-fill-mode: none;
+}
+.stunt-list { background: rgba(10, 30, 70, 0.75); }
+.stunt-grid { display: grid; grid-template-columns: repeat(4, 150px); gap: 12px; }
+.stunt-card { background: rgba(29, 111, 184, 0.8); border-radius: 18px; padding: 10px; font-size: 18px; font-weight: 800; }
+.stunt-card .em { font-size: 40px; }
+.stunt-card .sub { font-size: 14px; text-shadow: none; }
+.stunt-card.locked { background: rgba(60, 60, 80, 0.75); }
