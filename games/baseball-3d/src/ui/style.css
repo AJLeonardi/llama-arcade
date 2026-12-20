@@ -35,6 +35,13 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; -webkit-tap-
 .bug .diamond .b2 { left: 14px; top: 0; }
 .bug .diamond .b3 { left: 2px; top: 13px; }
 .bug .diamond .b1 { left: 26px; top: 13px; }
+/* The Home Run Derby's scorebug. */
+.bug .derby { display: flex; align-items: center; background: #3b1f7a; }
+.bug .derby > div { padding: 6px 14px; font-size: 22px; }
+.bug .derby .clock { background: #121821; min-width: 92px; }
+.bug .derby .clock.hurry { color: #ff6a6a; animation: throb 0.5s ease-in-out infinite alternate; }
+.bug .derby .hr b { font-size: 30px; color: #ffd21f; }
+.bug .derby .best { background: #2a1559; font-size: 18px; }
 
 .pitch-info {
   position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(20px, env(safe-area-inset-bottom));

@@ -5,6 +5,7 @@ import { makePitch, pitchPos, zoneFor } from '../src/sim/pitch';
 import { Game } from '../src/sim/game';
 import { aiPitch, aiSwing } from '../src/sim/ai';
 import { afterGame, CAREER, NEW_CAREER, rng } from '../src/sim/teams';
+import { carry, Derby, DERBY_MAX_EV, derbySpot } from '../src/sim/derby';
 
 const deg = (d: number) => (d * Math.PI) / 180;
 const hs = PARKS.hs;
@@ -158,5 +159,48 @@ describe('throws', () => {
     const b = play(hs, { ev: 22, la: deg(-8), spray: deg(25), quality: 0.4 });
     expect(b.fielding!.pos).toBe('1B');
     expect(relayFor(hs, b)!.receiver).toBe('P');
+  });
+});
+
+describe('home run derby', () => {
+  const big = PARKS.derby;
+  test('Mega Stadium is bigger than every other park', () => {
+    for (const p of Object.values(PARKS)) if (p !== big) {
+      expect(big.fenceCenter).toBeGreaterThan(p.fenceCenter);
+      expect(big.fenceLine).toBeGreaterThan(p.fenceLine);
+    }
+  });
+  test('a great swing by Leonardo goes out; an okay one does not', () => {
+    const oval = { x: 0, y: 0.7, rx: 0.25, ry: 0.21 };
+    const great = swingResult(oval, [0, 0.8], 0, 1.1, DERBY_MAX_EV)!;
+    expect(fly(big, great).kind).toBe('hr');
+    const okay = swingResult({ ...oval, x: 0.15 }, [0, 0.8], 0.09, 1.1, DERBY_MAX_EV)!;
+    expect(fly(big, okay).kind).not.toBe('hr');
+  });
+  test('a home run is measured where it would have landed', () => {
+    const c: Contact = { ev: 62, la: deg(30), spray: 0, quality: 1 };
+    expect(carry(c)).toBeGreaterThan(big.fenceCenter);
+  });
+  test('the pitches are in the strike zone', () => {
+    const r = rng(3), z = zoneFor(big);
+    for (let i = 0; i < 200; i++) {
+      const [x, y] = derbySpot(r, z);
+      expect(Math.abs(x)).toBeLessThanOrEqual(z.half);
+      expect(y).toBeGreaterThan(z.lo);
+      expect(y).toBeLessThan(z.hi);
+    }
+  });
+  test('the clock runs out after two minutes and home runs are counted', () => {
+    const d = new Derby();
+    expect(d.clock()).toBe('2:00');
+    expect(d.homer(150)).toBe(492);
+    d.homer(140);
+    expect(d.hrs).toBe(2);
+    expect(d.longest).toBe(492);
+    d.tick(61);
+    expect(d.clock()).toBe('0:59');
+    expect(d.over).toBe(false);
+    d.tick(60);
+    expect(d.over).toBe(true);
   });
 });

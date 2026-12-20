@@ -13,6 +13,12 @@ MLB The Show 26.
 - **🏟️ Pick Your Franchise**: pick any team, pick who they play, one game.
 - **🏡 Backyard Baseball**: kids in the backyard, a wooden fence and the house behind home plate.
   Short fences, so home runs are easier.
+- **💥 Home Run Derby**: Leonardo Benjamin in **Mega Stadium**, the biggest stadium ever (165 m, about 540 ft,
+  to centre field: bigger than every real stadium in the world). You have **2 minutes** to hit as many home
+  runs as you can. Only home runs count. The pitcher throws easy fastballs, and a **blue spot** shows where
+  each pitch will cross the plate. Pick your bat first: 🪵 Wooden, 🔴 Mars (red and rusty, with craters) or
+  🪐 Saturn (gold stripes and its own rings). The bats only change the look (and the colour of the ball's
+  trail); they all hit the same. It saves your record (most home runs) and your longest home run.
 
 Games are 3 innings. A half inning ends after 3 outs or 5 runs.
 
@@ -36,6 +42,6 @@ Fielding and running happen by themselves.
 ## For grown-ups
 
 - Everything (the players, the parks, the crowd, the sounds) is drawn in code; no image files besides the icon.
-- `?play=career`, `?play=backyard` or `?play=franchise` in the URL jumps straight into a game (for testing).
+- `?play=career`, `?play=backyard`, `?play=franchise` or `?play=derby` in the URL jumps straight into a game (for testing).
 - The teams and players are made up. MLB The Show is the inspiration for the camera views, the hitting
   circle ("Big Zone") and the scorebug.
