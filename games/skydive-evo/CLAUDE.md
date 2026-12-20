@@ -38,7 +38,8 @@ From `shared/`: `Controls`, `BoxBatch`, `Confetti`, `canvasTexture`, `tone()`/`u
 ## Tuning notes
 
 - The plane circles the airport at `PLANE_R` = 450 m, so you exit ~450 m from the target. The coin column
-  covers 150 m of that; the canopy (glide ratio 1.5) does the rest. The canopy coins aim for at most 1.3 × height.
+  covers 150 m of that; the canopy (glide ratio 1.2) does the rest. The canopy coins aim for at most 1.0 × height.
+- The canopy comes down at 10 m/s (really ~5) so a pull at `PULL_MAX` (800 m) is under 90 s of floating.
 - Ground: the farmland is a subdivided plane 0.8 m below the airport grass (one big quad z-fought with it).
   The near camera's near/far planes scale with height.
 

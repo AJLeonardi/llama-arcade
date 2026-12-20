@@ -46,9 +46,9 @@ export const TERMINAL = 55; // m/s, belly-down free fall
 export const FAST_FALL = 1650;
 export const FAST_TAU = 30; // above FAST_FALL, speed = height / FAST_TAU
 export const STEER = 14; // free-fall sideways speed
-export const CANOPY_SPEED = 9; // sideways speed under the parachute
-export const CANOPY_FALL = 6; // m/s down under the parachute
-export const PULL_MAX = 1300; // you can open the parachute below this (≈ 4,300 ft)
+export const CANOPY_SPEED = 12; // sideways speed under the parachute
+export const CANOPY_FALL = 10; // m/s down under the parachute (sped up, so it's under a minute)
+export const PULL_MAX = 800; // you can open the parachute below this (≈ 2,600 ft)
 export const AUTO_PULL = 180; // it opens by itself here (≈ 600 ft): nobody ever splats
 export const COIN_R = 5; // how close counts as grabbing a coin
 export const COIN_POINTS = 50;
@@ -365,7 +365,7 @@ export class Dive {
     const n = Math.max(2, Math.min(8, Math.floor(h / 30)));
     let ex = 0, ez = 0;
     const d = Math.hypot(this.pos.x, this.pos.z);
-    const reach = 1.3 * h; // glide ratio under the canopy is 1.5: leave some spare
+    const reach = 1.0 * h; // glide ratio under the canopy is 1.2: leave some spare
     if (d > reach) {
       ex = this.pos.x * (1 - reach / d);
       ez = this.pos.z * (1 - reach / d);

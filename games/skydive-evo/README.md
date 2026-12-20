@@ -12,7 +12,7 @@ On the way down:
 
 - **Steer** to grab the 🪙 coins (50 points each). They lead you toward the airport.
 - **Stunts**: tap a stunt button while falling. Different stunts one after another make a **COMBO** (x2, x3…).
-- **🪂 PULL** the parachute below about 4,300 ft (+200 points). Forget, and it opens by itself at 600 ft.
+- **🪂 PULL** the parachute below about 2,600 ft (+200 points). Forget, and it opens by itself at 600 ft.
   Nobody ever goes splat.
 - Under the parachute, follow the coins and the 🎯 arrow to the **target**. A bullseye is +1,000.
 - Balloon jumps get a big bonus for how high you jumped from.
