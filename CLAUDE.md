@@ -22,7 +22,7 @@ one deploy (GitHub Pages).
 ## What's New: add a line with every change
 
 **Every commit that adds a game or changes one a kid would notice must add a line to the top of
-`whats-new.json`**, the "✨ What's New" box on the arcade page. Ask the kid what to say if you can.
+`whats-new.json`**, the list that the "✨ What's New" button under the arcade's title opens. Ask the kid what to say if you can.
 
 ```json
 { "date": "2026-12-15", "game": "age-future", "kind": "new", "text": "Take a photo and see yourself older" }

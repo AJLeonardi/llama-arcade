@@ -38,14 +38,13 @@ for (const g of games) {
   list.appendChild(a);
 }
 
-// What's New: the latest few from whats-new.json, the rest behind "See more".
-const SHOWN = 3;
+// What's New: a button under the title opens the whole list from whats-new.json over the page,
+// so the games stay at the top. The button gets a dot while any game wears a sticker.
 const titles = new Map(games.map((g) => [g.id, g.title]));
 const newsList = document.getElementById('news-list')!;
-news.forEach((item, i) => {
-  if (!titles.has(item.game)) return;
+for (const item of news) {
+  if (!titles.has(item.game)) continue;
   const li = document.createElement('li');
-  if (i >= SHOWN) li.hidden = true;
   li.innerHTML =
     `<a href="./games/${item.game}/"><img alt="" src="./games/${item.game}/icon-192.png">` +
     `<span class="what"><span class="head"><span class="pill ${item.kind}"></span><b></b><time></time></span>` +
@@ -56,13 +55,15 @@ news.forEach((item, i) => {
   li.querySelector('time')!.setAttribute('datetime', item.date);
   li.querySelector('.text')!.textContent = item.text;
   newsList.appendChild(li);
-});
-const more = document.getElementById('news-more') as HTMLButtonElement;
-more.hidden = news.length <= SHOWN;
-more.addEventListener('click', () => {
-  const open = more.textContent === 'See more';
-  newsList.querySelectorAll<HTMLLIElement>('li').forEach((li, i) => (li.hidden = open ? false : i >= SHOWN));
-  more.textContent = open ? 'See less' : 'See more';
+}
+const dialog = document.getElementById('news') as HTMLDialogElement;
+const openBtn = document.getElementById('news-open')!;
+if (sticker.size > 0) openBtn.classList.add('fresh');
+openBtn.addEventListener('click', () => dialog.showModal());
+document.getElementById('news-close')!.addEventListener('click', () => dialog.close());
+// A tap on the dim area outside the panel closes it too.
+dialog.addEventListener('click', (e) => {
+  if (e.target === dialog) dialog.close();
 });
 
 document.getElementById('build')!.textContent = `build ${BUILD}`;

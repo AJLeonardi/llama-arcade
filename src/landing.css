@@ -69,16 +69,53 @@ footer { text-align: center; margin-top: 28px; font-size: 12px; color: var(--mut
 }
 .sticker.update { background: #8ef0b0; color: #053b1c; }
 
-/* What's New */
-#news {
-  max-width: 720px;
-  margin: 0 auto 28px;
-  padding: 16px 18px 14px;
-  border-radius: 24px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 3px solid rgba(255, 255, 255, 0.15);
+/* What's New: a button under the title, and a panel over the page. */
+#news-open {
+  position: relative;
+  margin-top: 12px;
+  padding: 8px 18px;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 999px;
+  font: inherit;
+  font-size: 17px;
+  color: #ffe066;
+  background: rgba(255, 255, 255, 0.1);
 }
-#news h2 { margin: 0 0 10px; font-size: 26px; color: #ffe066; }
+#news-open:active { background: rgba(255, 255, 255, 0.22); }
+#news-open.fresh::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ff5c8a;
+  border: 2px solid var(--bg);
+}
+#news {
+  width: min(640px, calc(100vw - 24px));
+  max-height: min(80vh, 760px);
+  padding: 16px 16px 18px;
+  border: 3px solid rgba(255, 255, 255, 0.2);
+  border-radius: 24px;
+  background: var(--bg2);
+  color: #fff;
+  font-family: var(--font);
+}
+#news::backdrop { background: rgba(10, 4, 25, 0.65); }
+.news-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+#news h2 { margin: 0; font-size: 26px; color: #ffe066; }
+#news-close {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  font: inherit;
+  font-size: 20px;
+  color: #fff;
+  background: rgba(255, 255, 255, 0.15);
+}
 #news-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 #news-list a {
   display: flex;
@@ -88,9 +125,9 @@ footer { text-align: center; margin-top: 28px; font-size: 12px; color: var(--mut
   border-radius: 16px;
   color: #fff;
   text-decoration: none;
-  background: rgba(0, 0, 0, 0.18);
+  background: rgba(0, 0, 0, 0.2);
 }
-#news-list a:active { background: rgba(0, 0, 0, 0.32); }
+#news-list a:active { background: rgba(0, 0, 0, 0.35); }
 #news-list img { width: 52px; height: 52px; border-radius: 12px; flex: none; }
 #news-list .what { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 #news-list .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 18px; }
@@ -98,15 +135,3 @@ footer { text-align: center; margin-top: 28px; font-size: 12px; color: var(--mut
 #news-list .text { font-size: 15px; color: #eee6ff; }
 .pill { padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #ffe066; color: #3a1d00; }
 .pill.update { background: #8ef0b0; color: #053b1c; }
-#news-more {
-  display: block;
-  margin: 10px auto 0;
-  padding: 8px 18px;
-  border: 0;
-  border-radius: 999px;
-  font: inherit;
-  font-size: 16px;
-  color: #fff;
-  background: rgba(255, 255, 255, 0.18);
-}
-#news-more[hidden], #news-list li[hidden] { display: none; }

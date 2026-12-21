@@ -1,4 +1,9 @@
 [
+  { "date": "2026-12-21", "game": "skydive-evo", "kind": "update", "text": "The balloon goes forever: fly past planets and galaxies, faster than light" },
+  { "date": "2026-12-21", "game": "baseball-3d", "kind": "update", "text": "Players stand on the ground, and the game runs smoother on slow computers" },
+  { "date": "2026-12-20", "game": "skydive-evo", "kind": "new", "text": "Jump from a plane, grab coins, do flips, or ride a balloon into space" },
+  { "date": "2026-12-20", "game": "baseball-3d", "kind": "update", "text": "Home Run Derby: two minutes in the biggest stadium ever, with Mars and Saturn bats" },
+  { "date": "2026-12-17", "game": "llamapoly", "kind": "new", "text": "Buy up llama town, build houses and hotels, and be the last llama with money" },
   { "date": "2026-12-15", "game": "age-future", "kind": "new", "text": "Take a photo, then slide from 10 to 90 to see yourself younger and older" },
   { "date": "2026-11-20", "game": "speed-run-pm", "kind": "update", "text": "A wider road, with crates, rolling boulders and sliding goo" },
   { "date": "2026-11-20", "game": "speed-run-pm", "kind": "new", "text": "An endless road where your speed never stops going up" },

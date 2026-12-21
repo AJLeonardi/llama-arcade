@@ -19,12 +19,15 @@
     <header>
       <h1>🦙 Llama Arcade 🕹️</h1>
       <p>Games For Kids By Kids</p>
+      <button id="news-open" type="button">✨ What's New</button>
     </header>
-    <section id="news" aria-labelledby="news-title">
-      <h2 id="news-title">✨ What's New</h2>
+    <dialog id="news" aria-labelledby="news-title">
+      <div class="news-top">
+        <h2 id="news-title">✨ What's New</h2>
+        <button id="news-close" type="button" aria-label="Close">✕</button>
+      </div>
       <ol id="news-list"></ol>
-      <button id="news-more" type="button" hidden>See more</button>
-    </section>
+    </dialog>
     <main id="games"></main>
     <p class="parents"><a href="./parents/">👋 Grown-ups: why we made this, and how to add it to your home screen</a></p>
     <footer id="build"></footer>
