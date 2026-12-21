@@ -45,7 +45,21 @@ const persist = () => store.save('save', save);
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+// Quality steps down by itself on slow computers (see `watchSpeed`), and is remembered for next time.
+// 0: sharp (up to 1.5× pixels), 2048 shadows · 1: 1× pixels · 2: + 1024 shadows · 3: + 0.8× pixels.
+const MAX_QUALITY_STEP = 3;
+let quality = Math.min(MAX_QUALITY_STEP, Math.max(0, store.load<number>('quality') ?? 0));
+function applyQuality() {
+  const dpr = window.devicePixelRatio || 1;
+  renderer.setPixelRatio(quality === 0 ? Math.min(dpr, 1.5) : quality < 3 ? Math.min(dpr, 1) : 0.8);
+  const size = quality >= 2 ? 1024 : 2048;
+  if (sun.shadow.mapSize.x !== size) {
+    sun.shadow.mapSize.set(size, size);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null; // three.js makes a new one at the new size
+  }
+  fit();
+}
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -62,7 +76,7 @@ su.mieDirectionalG.value = 0.85;
 scene.add(sky);
 const sun = new THREE.DirectionalLight(0xfff2dc, 3);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(quality >= 2 ? 1024 : 2048, quality >= 2 ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 220 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
@@ -105,7 +119,23 @@ function fit() {
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', fit);
-fit();
+applyQuality();
+
+/** Count frames while playing; if it keeps running under ~48 per second, take one quality step down. */
+let speedFrames = 0, speedTime = 0;
+function watchSpeed(gap: number) {
+  if (quality >= MAX_QUALITY_STEP || appMode !== 'game' || gap > 1) return; // a hidden tab isn't slowness
+  speedFrames++;
+  speedTime += gap;
+  if (speedTime < 2.5) return;
+  const fps = speedFrames / speedTime;
+  speedFrames = speedTime = 0;
+  if (fps < 48) {
+    quality++;
+    store.save('quality', quality);
+    applyQuality();
+  }
+}
 
 const confetti = new Confetti(scene);
 
@@ -346,6 +376,9 @@ function setPhase(p: Phase) {
   }
 }
 
+/** The dirt circle round home plate is drawn this high (view/park.ts), so the batter and catcher stand on it. */
+const DIRT_Y = 0.05;
+
 /** Everyone back to their spots before a pitch. */
 function placeForPitch() {
   if (!M) return;
@@ -362,7 +395,7 @@ function placeForPitch() {
     M.hitters[k].forEach((p, i) => {
       p.root.visible = !fielding && (i === 0 || g.bases[i - 1]);
       if (i === 0) {
-        p.root.position.set(0.95 * sc, 0, 0.05);
+        p.root.position.set(0.95 * sc, DIRT_Y, 0.05); // standing on the dirt round home plate
         p.root.rotation.y = -Math.PI / 2;
         p.setGear({ bat: true });
       } else {
@@ -378,7 +411,7 @@ function placeForPitch() {
   }
   // The catcher faces the pitcher; the pitcher faces home.
   const f = M.fielders[g.fielding];
-  f[1].root.position.set(0, 0, -0.95 * sc);
+  f[1].root.position.set(0, DIRT_Y, -0.95 * sc);
   f[1].root.rotation.y = 0;
   f[0].root.rotation.y = Math.PI;
 }
@@ -1197,8 +1230,10 @@ ui.throwBtn.addEventListener('pointerdown', () => { unlock(); action(); });
 
 let last = performance.now();
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const gap = (now - last) / 1000;
+  const dt = Math.min(0.05, gap);
   last = now;
+  watchSpeed(gap);
   if (appMode === 'game') step(dt);
   draw(appMode === 'paused' ? 0 : dt);
   confetti.update(dt);
@@ -1221,4 +1256,4 @@ startPwa({ onUpdate: () => (appMode === 'title' ? reloadForUpdate() : ui.showUpd
 (window as unknown as { __ball: unknown }).__ball = { get M() { return M; }, get phase() { return phase; }, get pitch() { return pitch; }, get flightT() { return flightT; }, get dbg() { return { resolved, missed, swingAt, aiPlan, appMode, relay, bip, fieldAnim }; }, oval, aim, action, hitBall,
   /** Step the game by hand (the browser pane throttles frames when hidden). */
   tick(n = 1, render = true) { for (let i = 0; i < n; i++) { if (appMode === 'game') step(1 / 60); draw(1 / 60); confetti.update(1 / 60); } if (render) renderer.render(scene, camera); },
-  scene, camera, renderer, save };
+  scene, camera, renderer, save, get quality() { return quality; } };
