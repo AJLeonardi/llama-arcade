@@ -3,7 +3,7 @@
 //
 // Phases: `plane` (climbing to 5,000 ft) or `balloon` (rising, as high as 5 million km), then `freefall`
 // (steer to grab coins, do stunts), `canopy` (parachute open, steer to the target) and `landed`.
-import { BALLOON_TOP, crossed, PLANE_HEIGHT, type Milestone } from './heights';
+import { crossed, FLYBY_BAND, FLYBY_SECONDS, flybyAt, FOREVER, LIGHT, PLANE_HEIGHT, type Milestone } from './heights';
 import type { Stunt } from './stunts';
 
 export type Phase = 'plane' | 'balloon' | 'freefall' | 'canopy' | 'landed';
@@ -30,7 +30,7 @@ export type DiveEvent =
   | { type: 'stunt'; stunt: Stunt; points: number; combo: number }
   | { type: 'chute'; auto: boolean }
   | { type: 'milestone'; milestone: Milestone }
-  | { type: 'top' }
+  | { type: 'lightspeed' }
   | { type: 'land'; result: Landing };
 
 export interface Landing {
@@ -57,7 +57,45 @@ export const PLANE_R = 450; // the plane circles the airport
 export const PLANE_SPEED = 50;
 export const PLANE_CLIMB = 90; // m/s (sped up: a real plane takes 15 minutes)
 export const BALLOON_RISE = 5; // m/s at the ground…
-export const BALLOON_GROW = 500; // …plus height / BALLOON_GROW (super helium!)
+export const BALLOON_GROW = 500; // …plus height / BALLOON_GROW (super helium!), but never faster than light
+/** Light-speed mode runs the clock so you go 10 times farther every this many real seconds. */
+export const LIGHT_DECADE = 3;
+
+/** The time buttons: how many times faster the clock runs, or light speed. */
+export type TimeMode = number | 'light';
+
+/**
+ * The balloon's height after `dt` seconds. Super helium: dh/dt = RISE + h / GROW (it gets faster the higher it
+ * goes) until it reaches the speed of light; then LIGHT. In light mode it's LIGHT from the start.
+ * Solved exactly, so one huge step (a sped-up clock) lands in the same place as many small ones.
+ */
+export function rise(h: number, dt: number, light: boolean) {
+  const k = BALLOON_RISE * BALLOON_GROW;
+  const hLight = (LIGHT - BALLOON_RISE) * BALLOON_GROW; // where super helium reaches light speed (≈ 1 AU)
+  if (!light && h < hLight) {
+    const tToLight = BALLOON_GROW * Math.log((hLight + k) / (h + k));
+    if (dt <= tToLight) return (h + k) * Math.exp(dt / BALLOON_GROW) - k;
+    dt -= tToLight;
+    h = hLight;
+  }
+  return Math.min(FOREVER, h + LIGHT * dt);
+}
+export function riseSpeed(h: number, light: boolean) {
+  return light ? LIGHT : Math.min(LIGHT, BALLOON_RISE + h / BALLOON_GROW);
+}
+
+/** Falling from above FAST_FALL: speed = h / FAST_TAU (a game rule, so huge jumps don't take days), never faster than light. */
+export function fastFall(h: number, dt: number) {
+  const hLight = LIGHT * FAST_TAU;
+  if (h > hLight) {
+    const t = (h - hLight) / LIGHT;
+    if (dt <= t) return h - LIGHT * dt;
+    dt -= t;
+    h = hLight;
+  }
+  return Math.max(FAST_FALL - 1, h * Math.exp(-dt / FAST_TAU));
+}
+export const fastFallSpeed = (h: number) => Math.min(LIGHT, h / FAST_TAU);
 
 export const LANDINGS = [
   { within: 6, label: 'BULLSEYE! 🎯', bonus: 1000 },
@@ -104,6 +142,11 @@ export class Dive {
   plane = { angle: -0.62, y: 0 };
   /** The balloon's height (it keeps rising after you jump). */
   balloonY = 0;
+  /** The STOP button: the balloon hovers. */
+  stopped = false;
+  /** Light-speed mode (set by main.ts from the time buttons). */
+  light = false;
+  private saidLight = false;
   /** Height you jumped from. */
   jumpHeight = 0;
   /** Parachute: 0 = packed, opens to 1. */
@@ -140,6 +183,41 @@ export class Dive {
     if (this.phase === 'balloon') return 1000;
     if (this.phase === 'freefall' && this.pos.y > 3000) return 100;
     return 1;
+  }
+  /** Light speed can be picked on the balloon and when falling from high up. */
+  get canLight() {
+    return this.phase === 'balloon' || (this.phase === 'freefall' && this.pos.y > 3000);
+  }
+  /** How high you are (the balloon's height while riding it). */
+  get height() {
+    return this.phase === 'balloon' ? this.balloonY : this.pos.y;
+  }
+  /** How fast you're going up or down right now (m/s of game time). */
+  get climbSpeed() {
+    if (this.phase === 'balloon') return this.stopped ? 0 : riseSpeed(this.balloonY, this.light);
+    if (this.phase === 'freefall' && this.pos.y > FAST_FALL) return fastFallSpeed(this.pos.y);
+    return Math.abs(this.vel.y);
+  }
+
+  /**
+   * How many times faster than real time the game clock should run for this time button. Light speed
+   * picks a clock that takes you 10× farther every LIGHT_DECADE real seconds. And whatever button you
+   * pressed, the clock slows down enough to see each planet go by.
+   */
+  timeScale(mode: TimeMode) {
+    this.light = mode === 'light' && this.canLight;
+    if (this.phase === 'balloon' && this.stopped) return 1;
+    const h = this.height, v = this.climbSpeed;
+    let s = this.light ? Math.max(1, (h * Math.LN10) / LIGHT_DECADE / Math.max(1, v)) : Math.min(Number(mode) || 1, this.maxTimeScale);
+    if (this.light && this.phase === 'freefall' && h < 3000) s = 1;
+    if (flybyAt(h) && v > 0) s = Math.min(s, Math.max(1, (h * 2 * Math.log(FLYBY_BAND)) / FLYBY_SECONDS / v));
+    return s;
+  }
+
+  /** The STOP / GO button on the balloon. */
+  toggleStop() {
+    if (this.phase === 'balloon') this.stopped = !this.stopped;
+    return this.stopped;
   }
   get speed() {
     return Math.hypot(this.vel.x, this.vel.y, this.vel.z);
@@ -217,12 +295,13 @@ export class Dive {
       this.plane.angle += (PLANE_SPEED * dt) / PLANE_R;
       this.plane.y = Math.min(PLANE_HEIGHT, this.plane.y + PLANE_CLIMB * dt);
     }
-    if (this.start === 'balloon' && this.balloonY < BALLOON_TOP) {
-      // dh/dt = RISE + h / GROW, solved exactly so any time step works.
-      const before = this.balloonY;
-      const k = BALLOON_RISE * BALLOON_GROW;
-      this.balloonY = Math.min(BALLOON_TOP, (this.balloonY + k) * Math.exp(dt / BALLOON_GROW) - k);
-      if (this.phase === 'balloon' && this.balloonY >= BALLOON_TOP && before < BALLOON_TOP) ev.push({ type: 'top' });
+    if (this.start === 'balloon' && !(this.phase === 'balloon' && this.stopped)) {
+      // After you jump it carries on rising, slowly (it's out of sight anyway).
+      this.balloonY = rise(this.balloonY, dt, this.phase === 'balloon' && this.light);
+      if (this.phase === 'balloon' && !this.saidLight && riseSpeed(this.balloonY, this.light) >= LIGHT) {
+        this.saidLight = true;
+        ev.push({ type: 'lightspeed' });
+      }
     }
 
     switch (this.phase) {
@@ -231,7 +310,7 @@ export class Dive {
         break;
       case 'balloon':
         this.pos = { x: 0, y: this.balloonY + 0.3, z: 0 };
-        this.vel = { x: 0, y: this.balloonY >= BALLOON_TOP ? 0 : BALLOON_RISE + this.balloonY / BALLOON_GROW, z: 0 };
+        this.vel = { x: 0, y: this.climbSpeed, z: 0 };
         break;
       case 'freefall':
         this.fall(dt, input, ev);
@@ -269,11 +348,11 @@ export class Dive {
     void ev;
     const y = this.pos.y;
     if (y > FAST_FALL) {
-      // Space-fast: speed = height / FAST_TAU, so the height shrinks the same share every second.
-      const target = -y / FAST_TAU;
+      // Space-fast: speed = height / FAST_TAU (up to light speed), so the height shrinks the same share every second.
+      const target = -fastFallSpeed(y);
       if (dt > 0.05 || this.vel.y <= target) {
-        this.pos.y = Math.max(FAST_FALL - 1, y * Math.exp(-dt / FAST_TAU));
-        this.vel.y = -this.pos.y / FAST_TAU;
+        this.pos.y = fastFall(y, dt);
+        this.vel.y = -fastFallSpeed(this.pos.y);
       } else {
         this.vel.y = approach(this.vel.y, target, Math.max(GRAVITY, -target / 3) * dt);
         this.pos.y += this.vel.y * dt;
