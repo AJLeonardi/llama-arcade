@@ -1,5 +1,6 @@
 // The HUD and menus (DOM). Text is only written when it changes, so the old iPad isn't redrawing every frame.
 import { BUILD } from '../../../../shared/pwa';
+import type { TimeMode } from '../sim/dive';
 import { STUNTS, nextStunt, type Stunt } from '../sim/stunts';
 
 const h = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => {
@@ -29,6 +30,8 @@ export class UI {
   private hint = h('div', 'hint');
   private toasts = h('div', 'toasts');
   readonly action = h('button', 'action-btn', 'JUMP!');
+  private stopBtn = h('button', 'stop-btn', '🛑 STOP');
+  private clock = h('div', 'pill clock');
   readonly pauseBtn = h('button', 'pause-btn', '⏸');
   private stuntRow = h('div', 'stunts');
   private stuntBtns = new Map<string, HTMLButtonElement>();
@@ -46,7 +49,8 @@ export class UI {
 
   onStart: (how: 'plane' | 'balloon') => void = () => {};
   onStunt: (s: Stunt) => void = () => {};
-  onTime: (scale: number) => void = () => {};
+  onTime: (mode: TimeMode) => void = () => {};
+  onStop: () => void = () => {};
   onResume: () => void = () => {};
   onQuit: () => void = () => {};
   onArcade: () => void = () => {};
@@ -56,9 +60,14 @@ export class UI {
     const R = this.root;
     // ---- HUD
     this.arrow.append(this.arrowHead, this.arrowText);
-    this.hud.append(this.alt, this.speed, this.coins, this.score, this.arrow, this.hint, this.toasts, this.timeRow, this.stuntRow, this.action, this.pauseBtn);
-    for (const s of [1, 10, 100, 1000]) {
-      const b = h('button', 'time-btn', s === 1 ? '▶ x1' : `⏩ x${s}`);
+    this.hud.append(this.stopBtn, this.clock, this.alt, this.speed, this.coins, this.score, this.arrow, this.hint, this.toasts, this.timeRow, this.stuntRow, this.action, this.pauseBtn);
+    this.stopBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.onStop();
+    });
+    for (const s of [1, 10, 100, 1000, 'light'] as TimeMode[]) {
+      const b = h('button', `time-btn ${s === 'light' ? 'light' : ''}`, s === 1 ? '▶ x1' : s === 'light' ? '⚡ Speed of light' : `⏩ x${s}`);
       b.dataset.scale = String(s);
       b.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
@@ -174,7 +183,11 @@ export class UI {
     stuntBusy: boolean;
     stuntNow: string | null;
     times: number;
-    timeNow: number;
+    /** The time button picked (0 = none: the balloon is stopped). */
+    timeNow: TimeMode;
+    light: boolean;
+    stop: string | null;
+    clock: string | null;
     arrow: { angle: number; dist: number } | null;
   }) {
     this.set(this.alt, 'alt', `📏 ${o.alt}`);
@@ -193,12 +206,18 @@ export class UI {
       b.classList.toggle('busy', o.stuntBusy && o.stuntNow !== id);
       b.classList.toggle('doing', o.stuntNow === id);
     }
-    this.show(this.timeRow, o.times > 1);
+    this.show(this.timeRow, o.times > 1 || o.light);
     for (const b of this.timeBtns) {
-      const s = Number(b.dataset.scale);
-      this.show(b, s <= o.times);
+      const light = b.dataset.scale === 'light';
+      const s = light ? 'light' : Number(b.dataset.scale);
+      this.show(b, light ? o.light : (s as number) <= o.times);
       b.classList.toggle('on', s === o.timeNow);
     }
+    this.show(this.stopBtn, !!o.stop);
+    if (o.stop) this.set(this.stopBtn, 'stop', o.stop);
+    this.stopBtn.classList.toggle('go', o.stop === '▶ GO');
+    this.show(this.clock, !!o.clock);
+    if (o.clock) this.set(this.clock, 'clock', o.clock);
     this.show(this.arrow, !!o.arrow);
     if (o.arrow) {
       this.arrowHead.style.transform = `rotate(${o.arrow.angle}rad)`;

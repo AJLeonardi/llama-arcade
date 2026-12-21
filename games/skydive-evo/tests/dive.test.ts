@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_PULL, Dive, heightBonus, landingFor, type DiveEvent, type Input } from '../src/sim/dive';
-import { BALLOON_TOP, KARMAN, PLANE_HEIGHT, altitudeText, crossed } from '../src/sim/heights';
+import { AUTO_PULL, Dive, heightBonus, landingFor, type DiveEvent, type Input, type TimeMode } from '../src/sim/dive';
+import { FLYBYS, FLYBY_SECONDS, FOREVER, KARMAN, LIGHT, LIGHT_YEAR, PLANE_HEIGHT, altitudeText, crossed, flybyAt, speedText } from '../src/sim/heights';
 import { STUNTS, newlyUnlocked, nextStunt, unlockedStunts } from '../src/sim/stunts';
 
 const STEP = 1 / 60;
@@ -23,7 +23,7 @@ function play(d: Dive, opts: { pullAt?: number; stunts?: boolean } = {}) {
     if (d.canJump) events.push(...d.jump());
     if (opts.stunts && d.canStunt) d.doStunt(STUNTS[0]);
     if (opts.pullAt && d.canPull && d.pos.y < opts.pullAt) events.push(...d.pull());
-    const scale = Math.min(d.maxTimeScale, 100);
+    const scale = d.timeScale(100);
     events.push(...d.step(STEP * scale, robot(d), STEP));
   }
   return events;
@@ -83,46 +83,104 @@ describe('plane jump', () => {
   });
 });
 
+/** Rides the balloon like main.ts does: the clock speed comes from the time button. Returns real seconds. */
+function ride(d: Dive, mode: TimeMode, until: (d: Dive) => boolean, ev: DiveEvent[] = [], maxReal = 600) {
+  let real = 0;
+  while (!until(d) && real < maxReal) {
+    ev.push(...d.step(STEP * d.timeScale(mode), none, STEP));
+    real += STEP;
+  }
+  return real;
+}
+const milestones = (ev: DiveEvent[]) => ev.flatMap((e) => (e.type === 'milestone' ? [e.milestone.m] : []));
+
 describe('balloon', () => {
-  it('reaches space, then 5 million km, with time sped up', () => {
+  it('reaches space, then keeps going past 5 million km, never faster than light', () => {
     const d = new Dive('balloon');
     const ev: DiveEvent[] = [];
-    let realSeconds = 0;
-    while (d.balloonY < BALLOON_TOP && realSeconds < 60) {
-      ev.push(...d.step(STEP * 1000, none, STEP));
-      realSeconds += STEP;
-    }
-    expect(d.balloonY).toBe(BALLOON_TOP);
-    expect(realSeconds).toBeLessThan(15); // at x1000 it's a short ride
-    expect(ev.some((e) => e.type === 'top')).toBe(true);
-    const ms = ev.filter((e) => e.type === 'milestone').map((e) => e.type === 'milestone' && e.milestone.m);
-    expect(ms).toContain(KARMAN);
-    expect(ms[ms.length - 1]).toBe(BALLOON_TOP);
+    let fastest = 0;
+    const real = ride(d, 1000, (q) => {
+      fastest = Math.max(fastest, q.climbSpeed);
+      return q.balloonY > 1e11;
+    }, ev);
+    expect(real).toBeLessThan(30);
+    expect(milestones(ev)).toContain(KARMAN);
+    expect(milestones(ev)).toContain(7.8e10); // Mars
+    expect(fastest).toBeLessThanOrEqual(LIGHT);
   });
 
-  it('a jump from 5 million km lands safely, with a big height bonus', () => {
+  it('STOP makes it hover; GO starts it again', () => {
     const d = new Dive('balloon');
-    while (d.balloonY < BALLOON_TOP) d.step(STEP * 1000, none, STEP);
+    ride(d, 100, (q) => q.balloonY > 50_000);
+    expect(d.toggleStop()).toBe(true);
+    const h = d.balloonY;
+    ride(d, 1000, () => false, [], 5);
+    expect(d.balloonY).toBe(h);
+    expect(d.canJump).toBe(true);
+    d.toggleStop();
+    ride(d, 10, () => false, [], 1);
+    expect(d.balloonY).toBeGreaterThan(h);
+  });
+
+  it('at the speed of light: past the planets and stars to Andromeda in about a minute, slowing for each fly-by', () => {
+    const d = new Dive('balloon');
+    const ev: DiveEvent[] = [];
+    const inBand = new Map<string, number>();
+    const real = ride(d, 'light', (q) => {
+      const f = flybyAt(q.balloonY);
+      if (f) inBand.set(f.flyby.id, (inBand.get(f.flyby.id) ?? 0) + STEP);
+      return q.balloonY > 2.5e6 * LIGHT_YEAR * 1.5;
+    }, ev);
+    expect(real).toBeLessThan(120);
+    expect(ev.some((e) => e.type === 'lightspeed')).toBe(true);
+    for (const f of FLYBYS) expect(inBand.get(f.id), f.id).toBeGreaterThan(FLYBY_SECONDS * 0.9);
+    const ms = milestones(ev);
+    expect(ms).toContain(4.24 * LIGHT_YEAR); // Proxima Centauri
+    expect(ms).toContain(2.5e6 * LIGHT_YEAR); // Andromeda
+    expect(d.climbSpeed).toBe(LIGHT);
+    // Two and a half million years went by on the way (it's light speed, not faster).
+    expect(d.time / (365.25 * 86_400)).toBeGreaterThan(2.5e6);
+  });
+
+  it('keeps going forever if you let it, without the numbers breaking', () => {
+    const d = new Dive('balloon');
+    ride(d, 'light', (q) => q.balloonY >= FOREVER, [], 3000);
+    expect(d.balloonY).toBe(FOREVER);
+    expect(Number.isFinite(d.timeScale('light'))).toBe(true);
+    expect(altitudeText(d.balloonY)).toContain('light-years');
+  });
+
+  it('a jump from Andromeda lands safely, with a big height bonus', () => {
+    const d = new Dive('balloon');
+    ride(d, 'light', (q) => q.balloonY > 2.5e6 * LIGHT_YEAR);
+    d.jump();
+    let fastest = 0;
+    const real = ride(d, 'light', (q) => {
+      fastest = Math.max(fastest, q.speed);
+      return q.pos.y < 3000;
+    });
+    expect(real).toBeLessThan(120);
+    expect(fastest).toBeLessThanOrEqual(LIGHT);
     play(d, { pullAt: 345 });
     expect(d.phase).toBe('landed');
-    expect(d.jumpHeight).toBe(BALLOON_TOP);
-    expect(d.score.height).toBeGreaterThan(6000);
+    expect(d.score.height).toBeGreaterThan(15_000);
     expect(d.score.coins).toBeGreaterThan(10);
   });
 
   it('slows from space speed to normal free fall before the coins', () => {
     const d = new Dive('balloon');
-    while (d.balloonY < 41_000) d.step(STEP * 100, none, STEP);
+    ride(d, 100, (q) => q.balloonY > 41_000);
     d.jump();
     let fastest = 0;
-    while (d.pos.y > 1400) {
-      d.step(STEP * Math.min(100, d.maxTimeScale), none, STEP);
-      fastest = Math.max(fastest, d.speed);
-    }
+    ride(d, 100, (q) => {
+      fastest = Math.max(fastest, q.speed);
+      return q.pos.y < 1400;
+    });
     expect(fastest).toBeGreaterThan(1000);
     while (d.pos.y > 1000) d.step(STEP, none);
     expect(d.speed).toBeLessThan(60);
     expect(d.maxTimeScale).toBe(1);
+    expect(d.timeScale('light')).toBe(1);
   });
 });
 
@@ -135,7 +193,7 @@ describe('scoring', () => {
   it('height bonus only for high jumps, and grows with height', () => {
     expect(heightBonus(PLANE_HEIGHT)).toBe(0);
     expect(heightBonus(KARMAN)).toBeGreaterThan(heightBonus(41_000));
-    expect(heightBonus(BALLOON_TOP)).toBeGreaterThan(heightBonus(KARMAN));
+    expect(heightBonus(5e9)).toBeGreaterThan(heightBonus(KARMAN));
   });
   it('unlocks stunts with stars', () => {
     expect(unlockedStunts(0).map((s) => s.id)).toEqual(['front']);
@@ -144,10 +202,14 @@ describe('scoring', () => {
     expect(nextStunt(1e9)).toBeUndefined();
     expect(AUTO_PULL).toBeGreaterThan(0);
   });
-  it('shows heights in feet, then km, then millions of km', () => {
+  it('shows heights in feet, then km, then millions of km, then light-years', () => {
     expect(altitudeText(PLANE_HEIGHT)).toBe('5,000 ft');
     expect(altitudeText(KARMAN)).toBe('100 km');
-    expect(altitudeText(BALLOON_TOP)).toBe('5 million km');
+    expect(altitudeText(5e9)).toBe('5 million km');
+    expect(altitudeText(7.5e12)).toBe('7.5 billion km');
+    expect(altitudeText(4.24 * LIGHT_YEAR)).toBe('4.2 light-years');
+    expect(altitudeText(2.5e6 * LIGHT_YEAR)).toBe('2.5 million light-years');
+    expect(speedText(LIGHT)).toContain('SPEED OF LIGHT');
     expect(crossed(0, 2000).length).toBe(1);
   });
 });

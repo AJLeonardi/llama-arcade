@@ -7,8 +7,8 @@ import { gameStorage } from '../../../shared/storage';
 import { goToArcade } from '../../../shared/home';
 import { Controls } from '../../../shared/controls';
 import { Confetti } from '../../../shared/confetti';
-import { Dive, PULL_MAX, type DiveEvent, type Input, type Start } from './sim/dive';
-import { altitudeText, KARMAN, speedText } from './sim/heights';
+import { Dive, PULL_MAX, type DiveEvent, type Input, type Start, type TimeMode } from './sim/dive';
+import { altitudeText, KARMAN, speedText, timeText } from './sim/heights';
 import { newlyUnlocked, unlockedStunts, type Stunt } from './sim/stunts';
 import { buildBalloon, buildChute, buildDiver, buildPlane, pose } from './view/models';
 import { SpaceView } from './view/space';
@@ -102,6 +102,8 @@ fit();
 type Mode = 'title' | 'play' | 'pause' | 'results';
 let mode: Mode = 'title';
 let dive = new Dive('plane');
+/** The time button picked (x1…x1000, or light speed), and the clock speed it gives right now. */
+let timeMode: TimeMode = 1;
 let timeScale = 1;
 let landedFor = 0;
 let updateReady = false;
@@ -113,6 +115,7 @@ const cam = { yaw: 0, pitch: 0.9, dist: 9, zoom: 1, pitchOff: 0 };
 
 function startDive(how: Start) {
   dive = new Dive(how, (Date.now() & 0xffff) + 1);
+  timeMode = 1;
   timeScale = 1;
   landedFor = 0;
   coinCount = 0;
@@ -144,8 +147,14 @@ ui.onStart = (how) => {
 };
 ui.onStunt = (s) => tryStunt(s);
 ui.onTime = (s) => {
-  timeScale = Math.min(s, dive.maxTimeScale);
+  timeMode = s;
+  if (dive.stopped) dive.toggleStop(); // picking a speed means "go"
+  s === 'light' ? sfx.whoosh() : sfx.click();
+};
+ui.onStop = () => {
+  const stopped = dive.toggleStop();
   sfx.click();
+  if (!stopped) ui.toast('▶ Up, up and away!'); // when stopped, the hint says what to do
 };
 ui.onResume = () => {
   mode = 'play';
@@ -177,9 +186,11 @@ window.addEventListener('keydown', (e) => {
   const s = unlockedStunts(save.stars).find((q) => q.key === e.key);
   if (s) tryStunt(s);
   if (e.code === 'KeyT') {
-    const opts = [1, 10, 100, 1000].filter((v) => v <= dive.maxTimeScale);
-    timeScale = opts[(opts.indexOf(timeScale) + 1) % opts.length] ?? 1;
+    const opts: TimeMode[] = [1, 10, 100, 1000].filter((v) => v <= dive.maxTimeScale);
+    if (dive.canLight) opts.push('light');
+    timeMode = opts[(opts.indexOf(timeMode) + 1) % opts.length] ?? 1;
   }
+  if (e.code === 'KeyX' && dive.phase === 'balloon') ui.onStop();
 });
 document.addEventListener('visibilitychange', () => document.hidden && pause());
 
@@ -212,9 +223,9 @@ function handle(events: DiveEvent[]) {
         sfx.milestone();
         ui.toast(e.milestone.text, e.milestone.m >= KARMAN ? 'big' : '');
         break;
-      case 'top':
-        timeScale = 1;
-        ui.toast('🎉 The very top! Now JUMP!', 'big');
+      case 'lightspeed':
+        sfx.whoosh();
+        ui.toast('⚡ You reached the SPEED OF LIGHT! Nothing goes faster!', 'big');
         break;
       case 'land':
         e.result.bonus >= 600 ? sfx.bullseye() : sfx.land();
@@ -296,6 +307,21 @@ function moveInput(): Input {
   return { x: rx * m.x + fx * m.y, z: rz * m.x + fz * m.y };
 }
 
+/**
+ * Camera tilt (radians down) far from Earth, by height: look down at the Earth from space, ahead while the
+ * planets go by, then down again at the Milky Way. Points are [log10(height in m), tilt].
+ */
+const FAR_PITCH: [number, number][] = [[4.18, 0.12], [5, 1.32], [9, 1.32], [10, 0.45], [18, 0.45], [19.5, 1.25]];
+function farPitch(h: number) {
+  const l = Math.log10(Math.max(1, h));
+  if (l <= FAR_PITCH[0][0]) return FAR_PITCH[0][1];
+  for (let i = 1; i < FAR_PITCH.length; i++) {
+    const [a, pa] = FAR_PITCH[i - 1], [b, pb] = FAR_PITCH[i];
+    if (l < b) return pa + ((pb - pa) * (l - a)) / (b - a);
+  }
+  return FAR_PITCH[FAR_PITCH.length - 1][1];
+}
+
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -308,11 +334,14 @@ function frame(now: number) {
         if (dive.canJump) handle(dive.jump());
         else if (dive.canPull) handle(dive.pull());
       }
-      if (timeScale > dive.maxTimeScale) {
+      // Back to normal speed when the button you picked can't be used any more (low down, for the coins).
+      const tooFast = timeMode === 'light' ? !dive.canLight : timeMode > dive.maxTimeScale;
+      if (tooFast) {
         if (dive.phase === 'freefall') ui.toast('▶ Back to normal speed: grab the coins!');
-        timeScale = dive.maxTimeScale;
+        timeMode = timeMode === 'light' ? Math.min(100, dive.maxTimeScale) : dive.maxTimeScale;
       }
     }
+    timeScale = mode === 'play' ? dive.timeScale(timeMode) : 1;
     const input = mode === 'play' ? moveInput() : { x: 0, z: 0 };
     if (timeScale > 1) handle(dive.step(dt * timeScale, input, dt));
     else {
@@ -424,10 +453,10 @@ function frame(now: number) {
     const k = Math.max(0, Math.min(1, (dive.balloonY - 15_000) / 85_000));
     cam.yaw += dt * 0.06;
     lookAt.set(0, 12 * (1 - k), 0);
-    pitch = 0.12 + 1.2 * k;
+    pitch = farPitch(dive.balloonY);
     dist = 70 + 50 * k;
   } else if (ph === 'freefall') {
-    pitch = origin.y > SPACE_AT ? 0.55 : 0.95;
+    pitch = origin.y > 1e9 ? farPitch(origin.y) : origin.y > SPACE_AT ? 0.55 : 0.95;
     dist = 10;
   } else if (ph === 'canopy') {
     follow(dive.heading, 0.6);
@@ -462,7 +491,7 @@ function frame(now: number) {
   if (high) {
     scene.fog = null;
     space.update(origin.y, camera, camera.position, dive.time, Math.min(1, (origin.y - SPACE_AT) / 40_000));
-    renderer.render(space.scene, space.camera);
+    space.render(renderer);
     renderer.clearDepth();
   } else scene.fog = fog;
   renderer.render(scene, camera);
@@ -480,7 +509,10 @@ function hud() {
   if (dive.canJump) action = 'JUMP!';
   else if (dive.canPull) action = '🪂 PULL';
   if (ph === 'plane') hint = dive.canJump ? 'Ready? Tap JUMP! 🪂' : dive.plane.y < 1 ? 'Taking off… ✈️' : 'Climbing to 5,000 ft… ✈️';
-  else if (ph === 'balloon') hint = dive.balloonY < 30 ? 'Up we go! 🎈' : dive.balloonY < 3000 ? 'Tap ⏩ to speed up time, JUMP when you like!' : '';
+  else if (ph === 'balloon') {
+    hint = dive.balloonY < 30 ? 'Up we go! 🎈' : dive.balloonY < 3000 ? 'Tap ⏩ to go faster, 🛑 to stop, JUMP when you like!' : '';
+    if (dive.stopped) hint = '🛑 Stopped! Look around, then JUMP (or tap ▶ GO)';
+  }
   else if (ph === 'freefall') {
     if (performance.now() - lastHint < 4000 && y > PULL_MAX) hint = 'Steer to grab the 🪙 coins! Tap stunts! 🤸';
     else if (dive.speed > 300 && y < KARMAN) hint = '🔥 Falling from space! 🔥';
@@ -504,7 +536,10 @@ function hud() {
     stuntBusy: !dive.canStunt,
     stuntNow: dive.stunt?.id ?? null,
     times: dive.maxTimeScale,
-    timeNow: timeScale,
+    timeNow: dive.stopped ? 0 : timeMode,
+    light: dive.canLight,
+    stop: ph === 'balloon' ? (dive.stopped ? '▶ GO' : '🛑 STOP') : null,
+    clock: dive.start === 'balloon' && dive.time > 86_400 ? `🕐 ${timeText(dive.time)} went by` : null,
     arrow,
   });
 }

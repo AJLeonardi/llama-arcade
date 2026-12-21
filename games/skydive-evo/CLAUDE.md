@@ -10,20 +10,28 @@ Run commands from the repo root (see the root `CLAUDE.md`); this game's tests: `
   - `dive.ts`: `Dive`, one jump. Phases `plane` → / `balloon` → `freefall` → `canopy` → `landed`.
     `step(dt, input, realDt)`: `dt` is game time (sped up by the time buttons), `realDt` drives stunts so they
     look the same at any speed. The balloon's climb (`dh/dt = RISE + h/GROW`) and the fall above `FAST_FALL`
-    (`speed = h / FAST_TAU`) are solved exactly, so one huge step works at x1000. `maxTimeScale` says how fast
+    (`speed = h / FAST_TAU`) are solved exactly, so one huge step works at x1000. Both are capped at the speed of
+    light (`LIGHT`), and the balloon has no top (it stops at `FOREVER` = 1e300 m only so the numbers stay finite);
+    `toggleStop()` stops/starts it. `timeScale(mode)` turns the time button (x1…x1000 or `'light'`) into the clock
+    speed: in light mode the height grows 10× every `LIGHT_DECADE` (3) real seconds, and near a fly-by the clock
+    slows so it lasts `FLYBY_SECONDS`. `maxTimeScale` says how fast
     the clock may run now (x1 once you're below 3 km, so the coins can't be skipped). Coins: a wiggly column
     from 1,450 m down to 350 m drifting toward the target (`makeCoins`), then a line from where the parachute
     opens to the target (`makeCanopyCoins`). Scoring and tuning constants are at the top.
   - `stunts.ts`: `STUNTS` (turns around x/y/z, points, stars to unlock, key), `unlockedStunts`, `nextStunt`.
-  - `heights.ts`: `MILESTONES` passed on the balloon, `altitudeText` (ft → km → million km), `speedText`.
+  - `heights.ts`: `MILESTONES` passed on the balloon (to the edge of the universe and past), `FLYBYS` and
+    `flybyAt(h)` (planets, Proxima, Andromeda: a window of ×`FLYBY_BAND` around their distance), `altitudeText`
+    (ft → km → million/billion km → light-years), `speedText`, `timeText`.
 - `src/view/`: three.js.
   - `models.ts`: `buildDiver` (root → `tilt` for the pose, pivot at the belly → `spin` for stunts), `pose()`,
     `buildChute`, `buildBalloon` (the envelope grows with height), `buildPlane`.
   - `world.ts`: `WorldView`: farmland, the airport (grass, runway along the plane's circle, buildings, trees),
     the target, block clouds, coins (one InstancedMesh), your shadow. Everything is in `group`, which main.ts
-    moves to `-player` each frame (floating origin, so nothing shakes at 5 million km).
+    moves to `-player` each frame (floating origin, so nothing shakes far out).
   - `space.ts`: `SpaceView`, a second scene in **kilometres**: the Earth (spins once per game day), its glow,
-    the Moon, the Sun, stars. Drawn first when you're above `SPACE_AT` (25 km); then the depth is cleared and the
+    the Moon, the Sun, stars, the planets from `planets.ts` (real radii; each slides down past the camera as
+    `flybyAt`'s p goes 0→1), and a deep layer (no depth test) with the Milky Way, Andromeda, the Virgo cluster
+    and far galaxy specks, faded in by height. Drawn first when you're above `SPACE_AT` (25 km); then the depth is cleared and the
     near scene (you, the balloon) is drawn on top.
 - `src/ui/`: `ui.ts` (HUD, stunt and time buttons, title/pause/results/stunt-list screens, toasts; text only
   written on change), `sfx.ts` (sounds from `shared/sfx.ts`'s `tone()`), `style.css`.

@@ -19,5 +19,9 @@ export const sfx = {
     [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i === 5 ? 0.6 : 0.16, { type: 'triangle', vol: 0.14, at: i * 0.12 })),
   milestone: () => [784, 1047].forEach((f, i) => tone(f, 0.2, { type: 'sine', vol: 0.1, at: i * 0.12 })),
   unlock: () => [523, 784, 1047, 1568].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.13, at: i * 0.11 })),
+  whoosh: () => {
+    tone(200, 0.9, { to: 2400, type: 'sawtooth', vol: 0.05 });
+    tone(400, 0.9, { to: 4000, type: 'sine', vol: 0.06, at: 0.05 });
+  },
   nope: () => tone(200, 0.2, { type: 'triangle', vol: 0.12 }),
 };
