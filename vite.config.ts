@@ -58,7 +58,7 @@ export default defineConfig({
   // 5174, which leaves localhost:5173 showing the wrong game.
   server: { host: true, strictPort: true },
   test: {
-    include: ['games/*/tests/**/*.test.ts', 'shared/**/*.test.ts'],
+    include: ['games/*/tests/**/*.test.ts', 'shared/**/*.test.ts', 'src/**/*.test.ts'],
     testTimeout: 30000,
   },
 });

@@ -91,6 +91,9 @@ arcade page, which must show the new tile) and fails on any error. Then write
 grown-up needs to know. Once the game has a few files, add a short `games/<id>/CLAUDE.md`
 code map (like `games/rocket/CLAUDE.md`) so later sessions don't have to re-read everything.
 
+Add the game's line to the top of `whats-new.json` (see "What's New" in the root `CLAUDE.md`):
+`"kind": "new"`, today's date, and the kid's own one-sentence pitch. The tests fail without it.
+
 Commit and push to `main` (the deploy runs on its own). On the iPad: open the arcade, tap the
 new game, then Share → **Add to Home Screen** to give it its own icon.
 

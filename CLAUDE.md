@@ -19,6 +19,23 @@ one deploy (GitHub Pages).
   `games/age-future/CLAUDE.md`, `games/llamapoly/CLAUDE.md`, `games/skydive-evo/CLAUDE.md`). When working on one game, read only that game's folder (plus `shared/` if it
   uses something from there).
 
+## What's New: add a line with every change
+
+**Every commit that adds a game or changes one a kid would notice must add a line to the top of
+`whats-new.json`**, the "✨ What's New" box on the arcade page. Ask the kid what to say if you can.
+
+```json
+{ "date": "2026-12-15", "game": "age-future", "kind": "new", "text": "Take a photo and see yourself older" }
+```
+
+- `date`: the day it goes live (YYYY-MM-DD). `game`: the folder name in `games/`.
+- `kind`: `"new"` for a brand-new game, `"update"` for anything new in an existing game.
+- `text`: one short sentence a 7-year-old can read, about what's fun, not how it was coded
+  ("Now you can drive in San Francisco", not "Fix collider on bridge mesh").
+- Skip pure fixes nobody would notice, and changes to the arcade page itself.
+- Tiles show a NEW! or UPDATED! sticker for 14 days after the line's date (`src/whats-new.ts`).
+- `src/whats-new.test.ts` checks the file: real game ids, newest first, and a `"new"` line for every game.
+
 ## Commands
 
 ```bash
@@ -53,6 +70,7 @@ Before starting a dev server, check that nothing else is already on 5173.
 
 ```
 index.html, src/        the arcade landing page (tiles come from games/*/game.json)
+whats-new.json          the What's New list on the arcade page, newest first
 parents/                the page for parents (/parents/): why we made this, how to add to the home screen
 games/<id>/             one game: index.html, game.json, src/, tests/, README.md, CLAUDE.md
 public/games/<id>/      that game's static files, copied as-is: manifest, icons, textures
