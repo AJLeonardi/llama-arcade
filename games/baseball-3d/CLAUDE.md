@@ -58,6 +58,17 @@ in `README.md`. Run commands from the repo root; this game's tests: `npx vitest 
   swing with him often goes out, other batters rarely. `tests/sim.test.ts` checks the computer gets on
   base 20-55% of the time and that fly balls, grounders and gap shots do what they should.
 - ~26 people exist per match, ~14 visible; fielders are `simple`. Not yet measured on the iPad.
+- Speed: the game's own code is ~0.1 ms a frame; the cost is drawing (≈250 draw calls, ~800 people meshes,
+  soft shadows, up to 1.5× pixels). `watchSpeed` in `main.ts` takes a quality step down (`applyQuality`:
+  1× pixels → 1024 shadows → 0.8× pixels) whenever a game runs under 48 fps for 2.5 s, and remembers it
+  (`gameStorage` key `quality`). To try the sharp look again on a device, clear that key.
+- Feet: every pose with bent legs calls `Person.plant()` before the arms reach, which moves the hips so the
+  lowest shoe is on the ground. The batter and catcher stand at `DIRT_Y` (the raised dirt round home).
+- Joints: `limb()` pieces end in full round caps centred on their joints, so pieces meet like ball joints.
+  Where two caps share a joint, one is clearly smaller (tucked inside), or the surfaces fight and show jagged
+  zigzags: the shin pants and forearm start narrower than the thigh and upper arm end. The thighs are slim at
+  the top and `HIP_X` is 0.08 so they don't cut into each other in the batting stance. `shoe()` is a foot
+  shape (high heel end, low toe, flat sole at `SOLE_Y`, which `plant()` uses).
 
 ## Ideas for later
 

@@ -18,21 +18,52 @@ export interface Look {
 
 // Body measurements (metres), a kid's; grown-ups are the same scaled up.
 const HIP_Y = 0.7, THIGH = 0.3, SHIN = 0.325, UPPER = 0.22, FORE = 0.2;
-const HIP_X = 0.072, SHOULDER_X = 0.14, SHOULDER_Y = 0.33;
+const HIP_X = 0.08, SHOULDER_X = 0.14, SHOULDER_Y = 0.33;
 const SPINE_Y = 0.09;
 
+/**
+ * An arm or leg piece hanging down from its joint: a tapered tube with a full round end at each joint, as
+ * wide as the tube there. The round ends are centred on the joints, so the two pieces that meet at a knee or
+ * an elbow overlap like a ball joint and never show a gap, however far it bends.
+ */
 function limb(len: number, r0: number, r1: number, bulge = 0.12, seg = 10) {
   const pts: THREE.Vector2[] = [];
-  const N = 10;
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    const cap = Math.sin(Math.min(1, Math.min(t, 1 - t) * 5) * (Math.PI / 2));
-    const r = (r0 + (r1 - r0) * t) * (1 + bulge * Math.sin(Math.PI * Math.min(1, t * 1.5))) * (0.35 + 0.65 * cap);
-    pts.push(new THREE.Vector2(Math.max(0.002, r), -len * t + (t === 0 ? 0.01 : 0)));
+  const C = 5, N = 10;
+  // Bottom round end (from its tip up), the tube (bottom to top), then the top round end.
+  for (let k = 0; k < C; k++) {
+    const a = -Math.PI / 2 + (k / C) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(Math.max(0.0001, r1 * Math.cos(a)), -len + r1 * Math.sin(a)));
   }
-  pts.unshift(new THREE.Vector2(0.0001, 0.01 + r0 * 0.4));
-  pts.push(new THREE.Vector2(0.0001, -len - r1 * 0.4));
-  return new THREE.LatheGeometry(pts.reverse(), seg);
+  for (let i = N; i >= 0; i--) {
+    const t = i / N;
+    const r = (r0 + (r1 - r0) * t) * (1 + bulge * Math.sin(Math.PI * Math.min(1, t * 1.5)));
+    pts.push(new THREE.Vector2(r, -len * t));
+  }
+  for (let k = 1; k <= C; k++) {
+    const a = (k / C) * (Math.PI / 2);
+    pts.push(new THREE.Vector2(Math.max(0.0001, r0 * Math.cos(a)), r0 * Math.sin(a)));
+  }
+  return new THREE.LatheGeometry(pts, seg);
+}
+
+// The shoe, in ankle space: heel to toe along +z, a flat sole at SOLE_Y.
+const SOLE_Y = -0.058;
+function shoe() {
+  const g = new THREE.SphereGeometry(0.05, 14, 10);
+  g.scale(0.82, 0.62, 1.85);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i), y = p.getY(i);
+    const along = (z + 0.0925) / 0.185; // 0 at the heel, 1 at the toe
+    // Higher at the heel and the ankle, lower toward the toe; flat underneath.
+    let ny = y * (1.15 - 0.5 * along);
+    if (ny < -0.022) ny = -0.022 - (ny + 0.022) * 0.15;
+    p.setY(i, ny);
+  }
+  g.computeBoundingBox();
+  g.translate(0, SOLE_Y - g.boundingBox!.min.y, 0.04); // the sole exactly at SOLE_Y
+  g.computeVertexNormals();
+  return g;
 }
 
 function trunk(profile: [number, number][], depth = 0.7) {
@@ -238,19 +269,18 @@ export class Person {
       const hip = new THREE.Group();
       hip.position.set(s * HIP_X, -0.03, 0);
       this.pelvis.add(hip);
-      add(hip, limb(THIGH, 0.064, 0.05, 0.1), M.pants);
+      add(hip, limb(THIGH, 0.058, 0.05, 0.12, 16), M.pants); // slim enough at the top that the thighs don't cut into each other
       const knee = new THREE.Group();
       knee.position.y = -THIGH;
       hip.add(knee);
-      add(knee, limb(SHIN * 0.5, 0.052, 0.046, 0.05), M.pants);
-      add(knee, limb(SHIN, 0.046, 0.032, 0.18), M.trim); // socks
+      // Pants to mid-shin, then the sock: always a little slimmer than the pants where they overlap, so it
+      // never pokes through.
+      add(knee, limb(SHIN * 0.5, 0.043, 0.048, 0.18, 16), M.pants); // its top end tucked inside the thigh's
+      add(knee, limb(SHIN, 0.036, 0.03, 0.2, 12), M.trim); // socks
       const ankle = new THREE.Group();
       ankle.position.y = -SHIN;
       knee.add(ankle);
-      const shoeGeo = new THREE.SphereGeometry(0.05, 12, 8);
-      shoeGeo.scale(0.8, 0.55, 1.75);
-      shoeGeo.translate(0, -0.045, 0.045);
-      add(ankle, shoeGeo, M.shoes);
+      add(ankle, shoe(), M.shoes);
       this.legs.push({ hip, knee, ankle });
     }
     for (const s of [-1, 1]) {
@@ -262,7 +292,7 @@ export class Person {
       const elbow = new THREE.Group();
       elbow.position.y = -UPPER;
       shoulder.add(elbow);
-      add(elbow, limb(FORE, 0.032, 0.024, 0.12), M.skin);
+      add(elbow, limb(FORE, 0.028, 0.024, 0.16), M.skin); // its top end tucked inside the upper arm's
       const wrist = new THREE.Group();
       wrist.position.y = -FORE;
       elbow.add(wrist);
@@ -360,6 +390,27 @@ export class Person {
     a.elbow.rotation.set(-Math.acos(Math.max(-1, Math.min(1, u.dot(w)))), 0, 0);
   }
 
+  // Points on the bottom of a shoe (ankle space): heel, middle, toe.
+  private static SOLE = [V(0, SOLE_Y, -0.03), V(0, SOLE_Y, 0.04), V(0, SOLE_Y, 0.11)];
+
+  /**
+   * Move the hips up or down so the lowest shoe stands exactly on the ground (root y = 0). Called once the
+   * legs are posed and before the arms reach, so the hands still land where they're aimed.
+   */
+  private plant() {
+    const m = Person.tmpM, p = Person.tmpV[0];
+    let lo = Infinity;
+    this.pelvis.updateMatrix();
+    for (const g of this.legs) {
+      g.hip.updateMatrix();
+      g.knee.updateMatrix();
+      g.ankle.updateMatrix();
+      m.copy(this.pelvis.matrix).multiply(g.hip.matrix).multiply(g.knee.matrix).multiply(g.ankle.matrix);
+      for (const s of Person.SOLE) lo = Math.min(lo, p.copy(s).applyMatrix4(m).y);
+    }
+    this.pelvis.position.y -= lo;
+  }
+
   pose(p: PoseInput) {
     this.reset();
     const L = this.legs, A = this.arms;
@@ -389,6 +440,7 @@ export class Person {
           g.ankle.rotation.x = -0.15;
           g.ankle.rotation.z = -side * 0.2;
         }
+        this.plant();
         const hands = keys(SWING_HANDS, s);
         const dir = keys(SWING_BAT, s).normalize();
         hands.y -= 0.07;
@@ -425,6 +477,7 @@ export class Person {
             g.ankle.rotation.x = stride * 0.4;
           }
         }
+        this.plant();
         this.reachTo(0, keys(PITCH_HAND, s), V(-0.8, -0.5, -0.6));
         this.reachTo(1, keys(PITCH_GLOVE, s), V(0.8, -0.6, -0.2));
         this.neck.rotation.y = -this.pelvis.rotation.y - this.spine.rotation.y;
@@ -442,6 +495,7 @@ export class Person {
           g.knee.rotation.x = 0.85;
           g.ankle.rotation.x = -0.25;
         }
+        this.plant();
         if (p.mode === 'reach' && p.glove) {
           this.reachTo(1, p.glove, V(0.8, -0.5, -0.4));
           this.reachTo(0, p.glove.clone().add(V(-0.12, 0, 0)), V(-0.8, -0.5, -0.4));
@@ -463,6 +517,7 @@ export class Person {
           g.knee.rotation.x = 2.35;
           g.ankle.rotation.x = -0.75;
         }
+        this.plant();
         this.reachTo(1, p.glove ?? V(0.05, 0.75, 0.55), V(0.9, -0.4, -0.4));
         this.reachTo(0, V(-0.18, 0.42, 0.3), V(-1, -0.3, -0.3)); // throwing hand tucked by the knee
         this.neck.rotation.x = -0.1;
@@ -510,6 +565,7 @@ export class Person {
     this.pelvis.position.y = HIP_Y - run * 0.05 - ampWalk * 0.04 + bob * moving;
     this.pelvis.rotation.y = 0.12 * Math.sin(ph) * moving * (1 - run * 0.4);
     this.pelvis.rotation.z = 0.04 * Math.sin(ph) * moving * (1 - run);
+    this.plant();
     this.spine.rotation.x = 0.04 + run * 0.25 + breathe;
     this.spine.rotation.y = -0.2 * Math.sin(ph) * moving;
     this.neck.rotation.x = -run * 0.2 - breathe;
