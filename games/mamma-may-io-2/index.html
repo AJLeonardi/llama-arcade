@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="mamma-may.io 2" />
+    <meta name="theme-color" content="#3f8f3a" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <link rel="icon" type="image/png" href="./icon-192.png" />
+    <title>mamma-may.io 2</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #3f8f3a; overflow: hidden; touch-action: none;
+        font-family: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", system-ui, sans-serif; color: #3b2430;
+        -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+      canvas { display: block; }
+      #game { width: 100vw; height: 100vh; }
+      button { font: inherit; font-weight: 800; border: 0; border-radius: 18px; min-height: 52px; padding: 0 24px;
+        color: inherit; background: #fff; box-shadow: 0 4px 0 rgba(0,0,0,.18); cursor: pointer; }
+      button:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,.18); }
+      button.go { background: #d6457f; color: #fff; font-size: 26px; min-height: 64px; padding: 0 44px; }
+      .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+        padding: max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
+      .screen[hidden], button[hidden] { display: none; }
+      .card { background: #fff6ea; border-radius: 30px; padding: 20px 28px; text-align: center; max-width: 760px;
+        max-height: 100%; overflow: auto; box-sizing: border-box; box-shadow: 0 10px 0 rgba(0,0,0,.15); }
+      h1 { margin: 0; font-size: clamp(30px, 8vh, 52px); color: #d6457f; line-height: 1.1; }
+      h2 { margin: 0 0 6px; font-size: clamp(30px, 9vh, 50px); color: #d6457f; }
+      p { margin: 6px 0 12px; font-size: 18px; font-weight: 600; }
+      #picks { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; margin: 10px 0 14px; }
+      #picks button { min-height: 0; padding: 4px 2px 6px; font-size: 13px; background: #fff; border: 4px solid transparent; box-shadow: none; }
+      #picks button[aria-pressed="true"] { border-color: #d6457f; background: #ffe3ee; }
+      #picks canvas { width: 100%; max-width: 84px; margin: 0 auto; }
+      @media (max-width: 640px) { #picks { grid-template-columns: repeat(4, 1fr); } }
+      .row { display: flex; gap: 14px; justify-content: center; align-items: center; flex-wrap: wrap; }
+      #pause { position: fixed; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top));
+        width: 56px; padding: 0; font-size: 22px; }
+      #build { position: fixed; right: 10px; bottom: 6px; font-size: 11px; color: rgba(255,255,255,.75); pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+    <button id="pause" aria-label="Pause" hidden>❚❚</button>
+    <div class="screen" id="title">
+      <div class="card">
+        <h1>mamma-may.io 2</h1>
+        <p>Slide your finger to steer. Make a loop with your yarn and get back home: it all turns to wool! If someone crosses your yarn, poof!</p>
+        <div id="picks" role="group" aria-label="Pick your llama"></div>
+        <div class="row">
+          <button data-arcade>🏠 Arcade</button>
+          <button class="go" id="play">Play</button>
+          <button id="update" hidden>✨ New version!</button>
+        </div>
+      </div>
+    </div>
+    <div class="screen" id="over" hidden>
+      <div class="card">
+        <h2 id="over-title">Poof!</h2>
+        <p id="over-text"></p>
+        <div class="row">
+          <button id="change">Pick a llama</button>
+          <button class="go" id="again">Start over</button>
+        </div>
+      </div>
+    </div>
+    <div class="screen" id="paused" hidden>
+      <div class="card">
+        <h2>Paused</h2>
+        <div class="row">
+          <button data-arcade>🏠 Arcade</button>
+          <button class="go" id="resume">Keep going</button>
+        </div>
+      </div>
+    </div>
+    <div id="build"></div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
