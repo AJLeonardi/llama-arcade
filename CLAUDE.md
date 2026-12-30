@@ -17,7 +17,7 @@ one deploy (GitHub Pages).
   `games/planet-smash/CLAUDE.md`,
   `games/llama-soccer-3d/CLAUDE.md`, `games/i-need-money/CLAUDE.md`, `games/speed-run-pm/CLAUDE.md`,
   `games/age-future/CLAUDE.md`, `games/llamapoly/CLAUDE.md`, `games/skydive-evo/CLAUDE.md`,
-  `games/mamma-may-io-2/CLAUDE.md`). When working on one game, read only that game's folder (plus `shared/` if it
+  `games/mamma-may-io-2/CLAUDE.md`, `games/survive/CLAUDE.md`). When working on one game, read only that game's folder (plus `shared/` if it
   uses something from there).
 
 ## What's New: add a line with every change
